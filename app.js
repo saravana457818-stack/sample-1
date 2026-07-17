@@ -1,43 +1,52 @@
 /**
- * CrowdPulse Premium Operations Dashboard Core
- * Dynamic Telemetry Integration, SVG Schematic Mapping, and AI Briefings
+ * ═══════════════════════════════════════════════════════════════════════
+ * CrowdPulse — AI Stadium Operations Center
+ * Premium Operations Dashboard Core
+ * 
+ * Dynamic Telemetry Integration, SVG Schematic Mapping,
+ * AI Briefings, and Ambient Background System
+ * 
+ * ALL existing WebSocket, REST API, chart, alert, briefing,
+ * and chat functionality preserved exactly.
+ * ═══════════════════════════════════════════════════════════════════════
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Constants & Config
+
+  /* ─── Constants & Config ─── */
   const WS_PROTOCOL = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const WS_URL = `${WS_PROTOCOL}//${window.location.host}`;
   const API_INSIGHT_URL = '/api/insight';
   const API_QUERY_URL = '/api/query';
 
-  // DOM Elements
+  /* ─── DOM Element References ─── */
   const wsStatusDot = document.getElementById('ws-status-dot');
   const wsStatusText = document.getElementById('ws-status-text');
   const headerClock = document.getElementById('header-clock');
-  
+
   const kpiTotalOccupancy = document.getElementById('kpi-total-occupancy');
   const kpiCriticalZones = document.getElementById('kpi-critical-zones');
   const kpiAvgTrend = document.getElementById('kpi-avg-trend');
   const kpiNearingCapacity = document.getElementById('kpi-nearing-capacity');
-  
+
   const kpiOccupancyChip = document.getElementById('kpi-occupancy-chip');
   const kpiCriticalChip = document.getElementById('kpi-critical-chip');
   const kpiTrendChip = document.getElementById('kpi-trend-chip');
   const kpiWarningChip = document.getElementById('kpi-warning-chip');
 
   const zonesGrid = document.getElementById('zones-grid');
-  
+
   const btnRefreshInsight = document.getElementById('btn-refresh-insight');
   const insightLoading = document.getElementById('insight-loading');
   const briefingTextElement = document.getElementById('briefing-text-element');
   const briefingCursor = document.getElementById('briefing-cursor');
   const briefingTimeStamp = document.getElementById('briefing-time-stamp');
   const briefingConfidence = document.getElementById('briefing-confidence');
-  
+
   const alertBadgeCount = document.getElementById('alert-badge-count');
   const alertListContainer = document.getElementById('alert-list-container');
   const noAlertsView = document.getElementById('no-alerts-view');
-  
+
   const staffChatWidget = document.getElementById('staff-chat-widget');
   const chatThreadBox = document.getElementById('chat-thread-box');
   const chatQueryEcho = document.getElementById('chat-query-echo');
@@ -46,20 +55,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const chatQueryInput = document.getElementById('chat-query-input');
   const btnSubmitChat = document.getElementById('btn-submit-chat');
 
-  // In-memory states & Cache
+  /* ─── In-Memory State ─── */
   let socket = null;
-  let zoneCharts = {}; // Maps zoneId -> Chart.js instance for sparklines
-  let kpiCharts = {};  // Maps kpiId -> Chart.js instance
+  let zoneCharts = {};   // Maps zoneId -> Chart.js instance for sparklines
+  let kpiCharts = {};    // Maps kpiId -> Chart.js instance
   let alertCount = 0;
-  
-  // Previous KPI values (for interpolator animation)
+
+  // Previous KPI values for interpolation animation
   let prevKpis = {
     totalOccupancy: 0,
     criticalZones: 0,
     nearingCapacity: 0
   };
 
-  // KPI Historical buffers (10 points max) for KPI Sparklines
+  // KPI Historical buffers (10 points max)
   let kpiHistory = {
     occupancy: Array(10).fill(0),
     critical: Array(10).fill(0),
@@ -67,11 +76,76 @@ document.addEventListener('DOMContentLoaded', () => {
     warning: Array(10).fill(0)
   };
 
-  // Typing effect lock
+  // Typing effect state
   let typingInterval = null;
-  let briefingGeneration = 0; // Generation counter to prevent stale briefing overwrites (Bug 5)
+  let briefingGeneration = 0;
 
-  // Clock Update
+
+  /* ═══════════════════════════════════════════════════════════════════
+     AMBIENT PARTICLE BACKGROUND SYSTEM
+     Subtle floating particles for cinematic atmosphere
+     ═══════════════════════════════════════════════════════════════════ */
+
+  function initParticleSystem() {
+    const canvas = document.getElementById('bg-particles-canvas');
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    const PARTICLE_COUNT = 40;
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    resize();
+    window.addEventListener('resize', resize);
+
+    // Seed particles
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        vx: (Math.random() - 0.5) * 0.3,
+        vy: (Math.random() - 0.5) * 0.2,
+        radius: Math.random() * 1.5 + 0.5,
+        opacity: Math.random() * 0.4 + 0.1
+      });
+    }
+
+    function animate() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+
+        // Wrap around edges
+        if (p.x < 0) p.x = canvas.width;
+        if (p.x > canvas.width) p.x = 0;
+        if (p.y < 0) p.y = canvas.height;
+        if (p.y > canvas.height) p.y = 0;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(0, 216, 255, ${p.opacity})`;
+        ctx.fill();
+      });
+
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  }
+
+  initParticleSystem();
+
+
+  /* ═══════════════════════════════════════════════════════════════════
+     LIVE CLOCK
+     ═══════════════════════════════════════════════════════════════════ */
+
   function updateClock() {
     const now = new Date();
     headerClock.textContent = now.toLocaleTimeString('en-US', { hour12: false });
@@ -79,14 +153,19 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(updateClock, 1000);
   updateClock();
 
-  // SVG Trend Arrow Icons
+
+  /* ═══════════════════════════════════════════════════════════════════
+     SVG ICON LIBRARIES
+     ═══════════════════════════════════════════════════════════════════ */
+
+  // Trend Arrow Icons
   const TrendIcons = {
     rising: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>`,
     falling: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>`,
     stable: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>`
   };
 
-  // SVG Zone Custom Icons
+  // Zone Icons
   const ZoneIcons = {
     gate_a: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M12 2v9M8 5h8"/></svg>`,
     gate_b: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M12 2v9M8 5h8"/></svg>`,
@@ -98,24 +177,30 @@ document.addEventListener('DOMContentLoaded', () => {
     transit_hub: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 11h8M8 15h8M12 3v8"/></svg>`
   };
 
-  // Helper: Value Interpolation Counter Animation (~400ms ease-out)
+
+  /* ═══════════════════════════════════════════════════════════════════
+     ANIMATION HELPERS
+     ═══════════════════════════════════════════════════════════════════ */
+
+  /**
+   * Smooth counter interpolation with ease-out cubic.
+   * Animates a numeric value change over ~400ms.
+   */
   function animateValue(targetElement, start, end, duration) {
     if (!targetElement) return;
     let startTimestamp = null;
     const step = (timestamp) => {
       if (!startTimestamp) startTimestamp = timestamp;
       const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-      // Ease out cubic
       const ease = 1 - Math.pow(1 - progress, 3);
       const currentVal = Math.floor(ease * (end - start) + start);
-      
-      // Keep % symbol if occupancy
+
       if (targetElement.id === 'kpi-total-occupancy') {
         targetElement.textContent = `${currentVal}%`;
       } else {
         targetElement.textContent = currentVal;
       }
-      
+
       if (progress < 1) {
         window.requestAnimationFrame(step);
       } else {
@@ -129,20 +214,21 @@ document.addEventListener('DOMContentLoaded', () => {
     window.requestAnimationFrame(step);
   }
 
-  // Helper: Typing Text Character Printout Loop
+  /**
+   * Typing text character-by-character printout with generation safety.
+   */
   function typeWriteText(targetTextElement, text, cursorElement, speed = 15, generation = null) {
-    // Clear any active typing loop instantly to prevent overlapping threads
     if (typingInterval) {
       clearInterval(typingInterval);
       typingInterval = null;
     }
-    
+
     targetTextElement.textContent = '';
     cursorElement.style.display = 'inline-block';
-    
+
     let index = 0;
     typingInterval = setInterval(() => {
-      // Bug 5 Fix: If a newer briefing generation started, abort this stale loop
+      // Abort if a newer briefing generation started
       if (generation !== null && generation !== briefingGeneration) {
         clearInterval(typingInterval);
         typingInterval = null;
@@ -154,30 +240,39 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         clearInterval(typingInterval);
         typingInterval = null;
-        cursorElement.style.display = 'none'; // hide cursor on finish
+        cursorElement.style.display = 'none';
       }
     }, speed);
   }
 
-  // 1. STATUS BADGE LOGIC Shared Function (Resolves Bug 1)
+
+  /* ═══════════════════════════════════════════════════════════════════
+     STATUS THRESHOLD LOGIC (Shared single source of truth)
+     ═══════════════════════════════════════════════════════════════════ */
+
   function getStatusCategory(occupancy) {
-    if (occupancy < 60) return 'normal';    // Green
-    if (occupancy <= 85) return 'warning';  // Yellow
-    return 'critical';                     // Red
+    if (occupancy < 60) return 'normal';
+    if (occupancy <= 85) return 'warning';
+    return 'critical';
   }
 
-  // Visual Assets Theme Mapping
+  // Theme color mapping for chart lines
   const ColorsMap = {
     normal: { border: '#00FFB3', fillStart: 'rgba(0, 255, 179, 0.08)' },
     warning: { border: '#FFC857', fillStart: 'rgba(255, 200, 87, 0.08)' },
     critical: { border: '#FF4D6D', fillStart: 'rgba(255, 77, 109, 0.12)' }
   };
 
-  // Sparkline Chart Creation Helper
+
+  /* ═══════════════════════════════════════════════════════════════════
+     CHART.JS SPARKLINE FACTORY
+     Dark transparent, gradient fill, glow effect, no axes/legends
+     ═══════════════════════════════════════════════════════════════════ */
+
   function createSparklineChart(canvasId, historyData, strokeColor, fillColor) {
     const ctx = document.getElementById(canvasId).getContext('2d');
-    
-    const gradient = ctx.createLinearGradient(0, 0, 0, ctx.canvas.height || 35);
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, ctx.canvas.height || 40);
     gradient.addColorStop(0, fillColor);
     gradient.addColorStop(1, 'rgba(11, 16, 32, 0)');
 
@@ -193,7 +288,7 @@ document.addEventListener('DOMContentLoaded', () => {
           borderWidth: 1.5,
           pointRadius: 0,
           pointHoverRadius: 0,
-          tension: 0.4
+          tension: 0.45
         }]
       },
       options: {
@@ -206,22 +301,30 @@ document.addEventListener('DOMContentLoaded', () => {
         scales: {
           x: { display: false },
           y: { display: false }
+        },
+        animation: {
+          duration: 600,
+          easing: 'easeOutCubic'
         }
       }
     });
   }
 
-  // Render Initial State Cards
+
+  /* ═══════════════════════════════════════════════════════════════════
+     INITIAL DASHBOARD RENDER
+     ═══════════════════════════════════════════════════════════════════ */
+
   function buildDashboardUI(zones) {
     zonesGrid.innerHTML = '';
-    
-    zones.forEach(zone => {
-      // Derive badge, color, and ring states strictly from the single shared function
+
+    zones.forEach((zone, idx) => {
       const status = getStatusCategory(zone.occupancy);
       const card = document.createElement('div');
       card.id = `zone-card-${zone.id}`;
       card.className = `zone-card ${status}`;
-      
+      card.style.animationDelay = `${0.05 * idx}s`;
+
       const circ = 188.5;
       const offset = circ - (zone.occupancy / 100) * circ;
 
@@ -240,11 +343,11 @@ document.addEventListener('DOMContentLoaded', () => {
           </span>
         </div>
         <div class="zone-card-middle">
-          <!-- Circular Progress Ring (CSS dash offset) -->
+          <!-- Circular Progress Ring -->
           <div class="progress-ring-container">
             <svg class="progress-ring-svg">
-              <circle class="progress-ring-circle-bg" cx="36" cy="36" r="30" />
-              <circle class="progress-ring-circle" id="${zone.id}-ring" cx="36" cy="36" r="30" 
+              <circle class="progress-ring-circle-bg" cx="38" cy="38" r="30" />
+              <circle class="progress-ring-circle" id="${zone.id}-ring" cx="38" cy="38" r="30" 
                 stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
             </svg>
             <div class="progress-ring-text-container">
@@ -253,7 +356,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           </div>
           
-          <!-- Sparkline wrapper -->
+          <!-- Sparkline -->
           <div class="zone-sparkline-box">
             <canvas id="chart-${zone.id}"></canvas>
           </div>
@@ -271,9 +374,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const themeColors = ColorsMap[status];
       zoneCharts[zone.id] = createSparklineChart(
-        `chart-${zone.id}`, 
-        zone.history, 
-        themeColors.border, 
+        `chart-${zone.id}`,
+        zone.history,
+        themeColors.border,
         themeColors.fillStart
       );
     });
@@ -283,7 +386,8 @@ document.addEventListener('DOMContentLoaded', () => {
     updateSummaryStats(zones, true);
   }
 
-  // Seed initial KPI buffers
+
+  /* ─── KPI History Seeding ─── */
   function initKpisHistory(zones) {
     let totalCap = 0;
     zones.forEach(z => totalCap += z.capacity);
@@ -296,8 +400,7 @@ document.addEventListener('DOMContentLoaded', () => {
       zones.forEach(z => {
         const value = z.history[step] || z.occupancy;
         sumLoad += (value / 100) * z.capacity;
-        
-        // Use shared getStatusCategory function
+
         const stepStatus = getStatusCategory(value);
         if (stepStatus === 'critical') criticalCount++;
         else if (stepStatus === 'warning') warningCount++;
@@ -310,7 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Draw 4 Main KPI ribbon sparklines
+  /* ─── KPI Sparkline Chart Init ─── */
   function renderKpiSparklines() {
     kpiCharts['occupancy'] = createSparklineChart('chart-kpi-occupancy', kpiHistory.occupancy, '#00D8FF', 'rgba(0, 216, 255, 0.08)');
     kpiCharts['critical'] = createSparklineChart('chart-kpi-critical', kpiHistory.critical, '#FF4D6D', 'rgba(255, 77, 109, 0.08)');
@@ -318,55 +421,57 @@ document.addEventListener('DOMContentLoaded', () => {
     kpiCharts['warning'] = createSparklineChart('chart-kpi-warning', kpiHistory.warning, '#FFC857', 'rgba(255, 200, 87, 0.08)');
   }
 
-  // Live Telemetry Tick Update
+
+  /* ═══════════════════════════════════════════════════════════════════
+     LIVE TELEMETRY TICK UPDATE
+     ═══════════════════════════════════════════════════════════════════ */
+
   function updateDashboardUI(zones) {
     zones.forEach(zone => {
       const card = document.getElementById(`zone-card-${zone.id}`);
       if (!card) return;
 
-      // Single source of truth for threshold categories (Bug 1 Fix)
       const status = getStatusCategory(zone.occupancy);
-      
-      // Update state classes for borders/glowing styles
+
+      // Update card state class
       card.className = `zone-card ${status}`;
-      
-      // Update badge text value inside status chip
+
+      // Update status chip text
       const statusChipText = card.querySelector('.status-chip span:last-child');
       if (statusChipText) {
         statusChipText.textContent = status;
       }
-      
-      // Update text in ring
+
+      // Update ring value
       document.getElementById(`${zone.id}-ring-val`).textContent = `${zone.occupancy}%`;
-      
-      // Update SVG Circular progress offset
+
+      // Update circular progress offset
       const ring = document.getElementById(`${zone.id}-ring`);
       const circ = 188.5;
       ring.setAttribute('stroke-dashoffset', circ - (zone.occupancy / 100) * circ);
 
-      // Update Card Footer trend
+      // Update trend footer
       const footerTrend = card.querySelector('.zone-trend-display');
       footerTrend.className = `zone-trend-display ${zone.trend}`;
       footerTrend.innerHTML = `<span class="zone-trend-icon">${TrendIcons[zone.trend]}</span><span>${zone.trend}</span>`;
 
-      // Update Sparkline chart contents
+      // Update sparkline chart
       const chart = zoneCharts[zone.id];
       if (chart) {
         chart.data.datasets[0].data = [...zone.history];
         const themeColors = ColorsMap[status];
         chart.data.datasets[0].borderColor = themeColors.border;
-        
-        // Redraw gradient fill dynamically
+
         const ctx = chart.ctx;
-        const grad = ctx.createLinearGradient(0, 0, 0, 45);
+        const grad = ctx.createLinearGradient(0, 0, 0, 50);
         grad.addColorStop(0, themeColors.fillStart);
         grad.addColorStop(1, 'rgba(11, 16, 32, 0)');
         chart.data.datasets[0].backgroundColor = grad;
-        
+
         chart.update('none');
       }
 
-      // Update 2D stadium blueprint path coloring
+      // Update stadium map zone colors
       const blueprintPath = document.getElementById(`map-${zone.id}`);
       if (blueprintPath) {
         blueprintPath.setAttribute('class', `stadium-zone-path ${status}`);
@@ -376,7 +481,11 @@ document.addEventListener('DOMContentLoaded', () => {
     updateSummaryStats(zones, false);
   }
 
-  // Compute Summary Statistics (Updates KPI cards dynamically)
+
+  /* ═══════════════════════════════════════════════════════════════════
+     KPI SUMMARY COMPUTATION
+     ═══════════════════════════════════════════════════════════════════ */
+
   function updateSummaryStats(zones, isInitial = false) {
     let totalCap = 0;
     let currentLoad = 0;
@@ -386,8 +495,7 @@ document.addEventListener('DOMContentLoaded', () => {
     zones.forEach(z => {
       totalCap += z.capacity;
       currentLoad += (z.occupancy / 100) * z.capacity;
-      
-      // Derive counts strictly from the shared function (Bug 1 & Bug 2 Fixes)
+
       const status = getStatusCategory(z.occupancy);
       if (status === 'critical') {
         criticalCount++;
@@ -401,7 +509,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let overallTrendText = 'STABLE';
     let trendColor = 'stable';
     const lastAvgOcc = kpiHistory.occupancy[kpiHistory.occupancy.length - 1];
-    
+
     if (averageLoad > lastAvgOcc) {
       overallTrendText = 'INCREASING';
       trendColor = 'warning';
@@ -410,13 +518,13 @@ document.addEventListener('DOMContentLoaded', () => {
       trendColor = 'success';
     }
 
-    // Historical buffer push
+    // Push to history buffers
     kpiHistory.occupancy.push(averageLoad); kpiHistory.occupancy.shift();
     kpiHistory.critical.push(criticalCount); kpiHistory.critical.shift();
     kpiHistory.warning.push(warningCount); kpiHistory.warning.shift();
     kpiHistory.trend.push(averageLoad); kpiHistory.trend.shift();
 
-    // Trigger value animations
+    // Animate KPI values
     if (isInitial) {
       kpiTotalOccupancy.textContent = `${averageLoad}%`;
       kpiCriticalZones.textContent = criticalCount;
@@ -429,17 +537,16 @@ document.addEventListener('DOMContentLoaded', () => {
       kpiAvgTrend.textContent = overallTrendText;
     }
 
-    // Save previous counts
+    // Store previous values
     prevKpis.totalOccupancy = averageLoad;
     prevKpis.criticalZones = criticalCount;
     prevKpis.nearingCapacity = warningCount;
 
-    // Update KPI chips (derive status from calculated load using same logic)
+    // Update KPI status chips
     const loadStatus = getStatusCategory(averageLoad);
     kpiOccupancyChip.textContent = loadStatus === 'normal' ? 'Optimal' : loadStatus === 'warning' ? 'Warning' : 'Critical';
     kpiOccupancyChip.className = `kpi-chip ${loadStatus === 'normal' ? 'success' : loadStatus === 'warning' ? 'warning' : 'danger'}`;
-    
-    // Critical count matches the chip badge content dynamically (Bug 2 Fix)
+
     kpiCriticalChip.textContent = criticalCount === 0 ? 'Optimal' : `${criticalCount} SPIKE${criticalCount > 1 ? 'S' : ''}`;
     kpiCriticalChip.className = `kpi-chip ${criticalCount === 0 ? 'success' : 'danger'}`;
 
@@ -449,7 +556,7 @@ document.addEventListener('DOMContentLoaded', () => {
     kpiWarningChip.textContent = `${warningCount} Zone${warningCount !== 1 ? 's' : ''}`;
     kpiWarningChip.className = `kpi-chip ${warningCount === 0 ? 'success' : 'warning'}`;
 
-    // Update KPI charts
+    // Update KPI sparkline charts
     if (!isInitial) {
       for (let kpiKey in kpiCharts) {
         const historyKey = kpiKey === 'warning' ? 'warning' : kpiKey === 'trend' ? 'trend' : kpiKey === 'critical' ? 'critical' : 'occupancy';
@@ -459,10 +566,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // timeline Alerts
+
+  /* ═══════════════════════════════════════════════════════════════════
+     ALERT TIMELINE INJECTION
+     ═══════════════════════════════════════════════════════════════════ */
+
   function injectTimelineAlert(alert) {
     noAlertsView.classList.add('hidden');
-    
+
     alertCount++;
     alertBadgeCount.textContent = alertCount;
 
@@ -490,7 +601,11 @@ document.addEventListener('DOMContentLoaded', () => {
     alertListContainer.scrollTop = 0;
   }
 
-  // WebSocket Manager
+
+  /* ═══════════════════════════════════════════════════════════════════
+     WEBSOCKET CONNECTION MANAGER
+     ═══════════════════════════════════════════════════════════════════ */
+
   function connectWebSocket() {
     wsStatusDot.className = 'status-pulse';
     wsStatusText.textContent = 'CONNECTING';
@@ -514,7 +629,7 @@ document.addEventListener('DOMContentLoaded', () => {
               payload.alerts.forEach(alert => injectTimelineAlert(alert));
             }
             break;
-            
+
           case 'ZONE_UPDATES':
             if (Object.keys(zoneCharts).length === 0) {
               buildDashboardUI(payload.zones);
@@ -524,14 +639,14 @@ document.addEventListener('DOMContentLoaded', () => {
             break;
 
           case 'BRIEFING_UPDATE':
-            // Cancel active typing and clear text immediately to avoid race overlap (Bug 5 Fix)
+            // Cancel active typing immediately
             if (typingInterval) {
               clearInterval(typingInterval);
               typingInterval = null;
             }
             briefingTextElement.textContent = '';
-            briefingGeneration++; // Increment generation to invalidate any in-flight fetch
-            
+            briefingGeneration++;
+
             typeWriteText(briefingTextElement, payload.briefing, briefingCursor, 14, briefingGeneration);
             briefingTimeStamp.textContent = `Last calculated: ${payload.timestamp}`;
             briefingConfidence.textContent = `CONFIDENCE: ${Math.floor(Math.random() * 4) + 96}%`;
@@ -540,7 +655,7 @@ document.addEventListener('DOMContentLoaded', () => {
           case 'ALERT_TRIGGERED':
             injectTimelineAlert(payload.alert);
             break;
-            
+
           default:
             break;
         }
@@ -564,15 +679,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   connectWebSocket();
 
-  // Briefing manual refresh
+
+  /* ═══════════════════════════════════════════════════════════════════
+     AI BRIEFING MANUAL REFRESH
+     ═══════════════════════════════════════════════════════════════════ */
+
   async function refreshBriefing() {
-    // Stop any active typing loop and clear text immediately to prevent race overlap (Bug 5 Fix)
     if (typingInterval) {
       clearInterval(typingInterval);
       typingInterval = null;
     }
     briefingTextElement.textContent = '';
-    briefingGeneration++; // Increment generation to invalidate any in-flight WS briefing
+    briefingGeneration++;
     const thisGeneration = briefingGeneration;
 
     insightLoading.classList.remove('hidden');
@@ -583,7 +701,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!response.ok) throw new Error("Status code: " + response.status);
       const data = await response.json();
 
-      // Bug 5 Fix: Only render if this is still the active generation
       if (thisGeneration !== briefingGeneration) return;
 
       typeWriteText(briefingTextElement, data.briefing, briefingCursor, 14, thisGeneration);
@@ -602,7 +719,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   btnRefreshInsight.addEventListener('click', refreshBriefing);
 
-  // Chat Query submission
+
+  /* ═══════════════════════════════════════════════════════════════════
+     STAFF CHAT QUERY SUBMISSION
+     ═══════════════════════════════════════════════════════════════════ */
+
   chatQueryForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const query = chatQueryInput.value.trim();
@@ -625,7 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (!response.ok) throw new Error("Query API error status: " + response.status);
       const data = await response.json();
-      
+
       chatResponseText.textContent = data.answer;
     } catch (error) {
       console.error("Query API communication failure:", error);

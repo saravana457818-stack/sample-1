@@ -13,25 +13,73 @@
 </head>
 <body>
 
-  <!-- Background Glowing Orbs -->
-  <div class="glow-container" aria-hidden="true"></div>
+  <!-- ═══════════════════════════════════════════════════════════════
+       PREMIUM ANIMATED BACKGROUND SYSTEM
+       Cinematic stadium atmosphere with layered ambient lighting
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="bg-system" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-orb bg-orb--cyan"></div>
+    <div class="bg-orb bg-orb--purple"></div>
+    <div class="bg-orb bg-orb--orange"></div>
+    <div class="bg-vignette"></div>
+    <canvas class="bg-particles" id="bg-particles-canvas"></canvas>
+    <div class="bg-noise"></div>
+  </div>
 
   <div class="app-container">
     
-    <!-- Floating Glass Header -->
+    <!-- ═══════════════════════════════════════════════════════════
+         FLOATING GLASS HEADER
+         Brand, Match Info, System Status, Clock
+    ═══════════════════════════════════════════════════════════ -->
     <header class="dashboard-header" id="main-header">
+      <!-- Left: Brand -->
       <div class="header-brand">
-        <!-- Stadium Logo -->
-        <svg class="brand-logo-svg" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5">
-          <ellipse cx="12" cy="12" rx="10" ry="6" />
-          <path d="M12 2v20M2 12h20M7 6c2 2.5 2 9.5 0 12M17 6c-2 2.5-2 9.5 0 12" stroke-linecap="round"/>
-        </svg>
+        <div class="brand-logo-ring">
+          <svg class="brand-logo-svg" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5">
+            <ellipse cx="12" cy="12" rx="10" ry="6" />
+            <path d="M12 2v20M2 12h20M7 6c2 2.5 2 9.5 0 12M17 6c-2 2.5-2 9.5 0 12" stroke-linecap="round"/>
+          </svg>
+        </div>
         <div class="brand-text">
-          <h1>🏟 CrowdPulse</h1>
+          <h1>CrowdPulse</h1>
           <div class="brand-tag">AI Stadium Operations Center</div>
+        </div>
+        <div class="header-live-badge">
+          <span class="live-dot"></span>
+          <span>LIVE</span>
         </div>
       </div>
       
+      <!-- Center: Match & Venue Info -->
+      <div class="header-match-info">
+        <div class="match-info-item">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+          <span class="match-label">Match</span>
+          <span class="match-value" id="header-match">Group B — USA vs BRA</span>
+        </div>
+        <div class="header-divider"></div>
+        <div class="match-info-item">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="match-label">Attendance</span>
+          <span class="match-value" id="header-attendance">67,420</span>
+        </div>
+        <div class="header-divider"></div>
+        <div class="match-info-item">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+          <span class="match-label">Temp</span>
+          <span class="match-value" id="header-temp">24°C</span>
+        </div>
+        <div class="header-divider"></div>
+        <div class="match-info-item">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+          <span class="match-label">Weather</span>
+          <span class="match-value" id="header-weather">Clear</span>
+        </div>
+      </div>
+      
+      <!-- Right: Status badges + Clock -->
       <div class="header-meta">
         <!-- WebSocket status -->
         <div class="status-badge-container" id="ws-status-widget">
@@ -39,29 +87,46 @@
           <span class="status-label" id="ws-status-text">OFFLINE</span>
         </div>
         
-        <!-- GenAI system badge (Model name generic/omitted from visual tag as requested) -->
+        <!-- AI system badge -->
         <div class="ai-status-indicator" title="Model configuration: claude-sonnet-4-5-20250514">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
           </svg>
           <span>AI TACTICAL ANALYST ONLINE</span>
         </div>
+
+        <!-- System Health Dot -->
+        <div class="system-health-badge" id="system-health-badge">
+          <span class="health-dot"></span>
+          <span>SYSTEMS NOMINAL</span>
+        </div>
         
         <!-- Live Clock -->
         <div class="header-clock" id="header-clock">00:00:00</div>
+
+        <!-- FIFA Badge -->
+        <div class="fifa-badge">
+          <span>FIFA</span>
+          <span class="fifa-year">2026</span>
+        </div>
       </div>
     </header>
 
-    <!-- Main Dashboard layout grid -->
+    <!-- ═══════════════════════════════════════════════════════════
+         MAIN DASHBOARD LAYOUT GRID
+    ═══════════════════════════════════════════════════════════ -->
     <main class="dashboard-grid">
       
       <!-- Left Panel: KPIs, Map, and Zone Cards (72%) -->
       <div class="telemetry-layout">
         
-        <!-- 4 KPI Cards Ribbon -->
+        <!-- ─── 4 KPI Cards Ribbon ─── -->
         <section class="kpi-container" aria-label="Key Performance Indicators">
           <!-- Total Occupancy -->
           <div class="kpi-card" id="kpi-card-occupancy">
+            <div class="kpi-icon-ring kpi-icon--cyan">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
             <div class="kpi-header">
               <span class="kpi-title">Total Stadium Load</span>
               <span class="kpi-chip" id="kpi-occupancy-chip">Normal</span>
@@ -76,6 +141,9 @@
           
           <!-- Critical Zones Count -->
           <div class="kpi-card" id="kpi-card-critical">
+            <div class="kpi-icon-ring kpi-icon--danger">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
             <div class="kpi-header">
               <span class="kpi-title">Critical Bottlenecks</span>
               <span class="kpi-chip" id="kpi-critical-chip">Optimal</span>
@@ -90,12 +158,15 @@
 
           <!-- Average Occupancy Trend -->
           <div class="kpi-card" id="kpi-card-trend">
+            <div class="kpi-icon-ring kpi-icon--purple">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
             <div class="kpi-header">
               <span class="kpi-title">Avg Flow Trend</span>
               <span class="kpi-chip" id="kpi-trend-chip">Stable</span>
             </div>
             <div class="kpi-body">
-              <span class="kpi-value" id="kpi-avg-trend" style="font-size: 26px;">STABLE</span>
+              <span class="kpi-value kpi-value--trend" id="kpi-avg-trend">STABLE</span>
               <div class="kpi-sparkline">
                 <canvas id="chart-kpi-trend"></canvas>
               </div>
@@ -104,6 +175,9 @@
 
           <!-- Zones Nearing Capacity -->
           <div class="kpi-card" id="kpi-card-warning">
+            <div class="kpi-icon-ring kpi-icon--warning">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
             <div class="kpi-header">
               <span class="kpi-title">Nearing Capacity</span>
               <span class="kpi-chip" id="kpi-warning-chip">0 Zones</span>
@@ -117,13 +191,16 @@
           </div>
         </section>
 
-        <!-- Mid section: 2D map schematic + Zone Cards -->
+        <!-- ─── Mid section: 2D Map + Zone Cards ─── -->
         <div class="mid-section-layout">
           
           <!-- Stadium 2D Schematic Card -->
           <section class="map-card" aria-label="Stadium Schematic Overlay">
             <div class="map-card-header">
-              <h2>Stadium Blueprint Overview</h2>
+              <div class="map-title-group">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                <h2>Stadium Blueprint Overview</h2>
+              </div>
               <div class="map-legend">
                 <div class="legend-item"><span class="legend-dot normal"></span><span>&lt;60%</span></div>
                 <div class="legend-item"><span class="legend-dot warning"></span><span>60-85%</span></div>
@@ -147,51 +224,23 @@
                 <line x1="380" y1="170" x2="425" y2="170" stroke="rgba(255,255,255,0.1)" stroke-dasharray="4,4" stroke-width="2" />
                 
                 <!-- 8 Solid Filled Interactive Zones (No overlap) -->
-                <!-- Main Concourse hollow ellipse ring -->
                 <path id="map-main_concourse" class="stadium-zone-path" d="M 100,90 A 150,95 0 0,1 400,90 A 150,95 0 0,1 400,250 A 150,95 0 0,1 100,250 Z M 140,120 A 110,65 0 0,0 140,220 A 110,65 0 0,0 360,220 A 110,65 0 0,0 360,120 Z" fill-rule="evenodd" />
-                
-                <!-- Food Court (Inside Concourse, Top section) -->
                 <path id="map-food_court" class="stadium-zone-path" d="M 155,122 A 95,54 0 0,1 345,122 L 320,133 A 75,38 0 0,0 180,133 Z" />
-                
-                <!-- Restroom Block 1 (Small Upper Right Block) -->
                 <rect id="map-restroom_block_1" class="stadium-zone-path" x="350" y="55" width="30" height="20" rx="3" />
-                
-                <!-- Gates A-D around perimeter -->
-                <!-- Gate A (North) -->
                 <path id="map-gate_a" class="stadium-zone-path" d="M 200,30 L 300,30 L 285,48 L 215,48 Z" />
-                <!-- Gate B (East) -->
                 <path id="map-gate_b" class="stadium-zone-path" d="M 450,130 L 450,210 L 432,195 L 432,145 Z" />
-                <!-- Gate C (South) -->
                 <path id="map-gate_c" class="stadium-zone-path" d="M 300,310 L 200,310 L 215,292 L 285,292 Z" />
-                <!-- Gate D (West) -->
                 <path id="map-gate_d" class="stadium-zone-path" d="M 50,210 L 50,130 L 68,145 L 68,195 Z" />
-                
-                <!-- Transit Hub (External Right Box) -->
                 <rect id="map-transit_hub" class="stadium-zone-path" x="425" y="150" width="50" height="40" rx="6" />
 
-                <!-- Text labels placed outside/below shapes with enough padding (No overlap) -->
-                <!-- Gate A label (Above) -->
+                <!-- Text labels -->
                 <text x="250" y="22" class="stadium-label">GATE A</text>
-                
-                <!-- Gate B label (Right) -->
                 <text x="466" y="170" class="stadium-label" transform="rotate(90, 466, 170)">GATE B</text>
-                
-                <!-- Gate C label (Below) -->
                 <text x="250" y="325" class="stadium-label">GATE C</text>
-                
-                <!-- Gate D label (Left) -->
                 <text x="34" y="170" class="stadium-label" transform="rotate(-90, 34, 170)">GATE D</text>
-                
-                <!-- Main Concourse label (Above concourse ring for clarity) -->
                 <text x="250" y="80" class="stadium-label">MAIN CONCOURSE</text>
-                
-                <!-- Food Court label (Below inner concourse boundary) -->
                 <text x="250" y="228" class="stadium-label">FOOD COURT</text>
-                
-                <!-- Restroom Block 1 (WC1) label -->
                 <text x="365" y="47" class="stadium-label">WC 1</text>
-                
-                <!-- Transit Hub label -->
                 <text x="450" y="206" class="stadium-label">TRANSIT HUB</text>
               </svg>
             </div>
@@ -200,8 +249,14 @@
           <!-- Zone grid telemetry area -->
           <div class="zones-grid-layout">
             <div class="grid-section-header">
-              <h2>Operations Zone Telemetry</h2>
-              <span class="grid-section-meta" id="grid-meta-tag">BROADCAST ACTIVE</span>
+              <div class="grid-title-group">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                <h2>Operations Zone Telemetry</h2>
+              </div>
+              <span class="grid-section-meta" id="grid-meta-tag">
+                <span class="meta-dot"></span>
+                BROADCAST ACTIVE
+              </span>
             </div>
             
             <div class="zones-grid" id="zones-grid">
@@ -221,17 +276,25 @@
 
       </div>
 
-      <!-- Right Sidebar Column: AI Briefing, Chat, Alerts (28%) -->
+      <!-- ═══════════════════════════════════════════════════════════
+           RIGHT SIDEBAR COLUMN: AI Briefing, Chat, Alerts (28%)
+      ═══════════════════════════════════════════════════════════ -->
       <aside class="sidebar-panel">
         
         <!-- GenAI Operational Briefing Card -->
         <section class="ai-briefing-card" id="ai-briefing-widget">
           <div class="ai-card-header">
             <div class="ai-title-block">
-              <svg class="ai-spark-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-              </svg>
-              <h3>AI Tactical Command Briefing</h3>
+              <div class="ai-avatar">
+                <svg class="ai-spark-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                </svg>
+                <div class="ai-avatar-rings"></div>
+              </div>
+              <div>
+                <h3>AI Tactical Command Briefing</h3>
+                <span class="ai-subtitle">Powered by Claude Intelligence</span>
+              </div>
             </div>
             <button class="btn-ai-refresh" id="btn-refresh-insight" title="Manually update briefing with current telemetry">
               <svg class="refresh-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -258,7 +321,7 @@
             </div>
           </div>
 
-          <!-- Staff Query Input Box (Docked below briefing) -->
+          <!-- Staff Query Input Box -->
           <div class="staff-query-container" id="staff-chat-widget">
             <div id="chat-thread-box" class="hidden">
               <div class="chat-bubble-reply">
@@ -307,13 +370,50 @@
           </div>
         </section>
 
+        <!-- Quick Operations Panel -->
+        <section class="quick-ops-card">
+          <div class="quick-ops-header">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <h3>Quick Operations</h3>
+          </div>
+          <div class="quick-ops-grid">
+            <button class="quick-op-btn" title="Open all secondary gates">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+              <span>Open Gates</span>
+            </button>
+            <button class="quick-op-btn" title="Deploy emergency stewards">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>Deploy Staff</span>
+            </button>
+            <button class="quick-op-btn" title="Activate PA announcement">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+              <span>PA System</span>
+            </button>
+            <button class="quick-op-btn" title="Request medical unit">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              <span>Medical</span>
+            </button>
+          </div>
+        </section>
+
       </aside>
 
     </main>
 
-    <!-- Bottom Footer -->
+    <!-- ═══════════════════════════════════════════════════════════
+         BOTTOM FOOTER STATUS BAR
+    ═══════════════════════════════════════════════════════════ -->
     <footer class="app-footer">
-      <p>&copy; FIFA WORLD CUP 2026. STADIUM OPERATIONS PLATFORM. ALL RIGHTS RESERVED.</p>
+      <div class="footer-left">
+        <span class="footer-status-dot"></span>
+        <span>All Systems Operational</span>
+      </div>
+      <p>&copy; FIFA WORLD CUP 2026 &bull; STADIUM OPERATIONS PLATFORM &bull; ALL RIGHTS RESERVED</p>
+      <div class="footer-right">
+        <span>WebSocket v2.4</span>
+        <span class="footer-divider">&bull;</span>
+        <span>Telemetry Engine Active</span>
+      </div>
     </footer>
   </div>
 
