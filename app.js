@@ -4,10 +4,10 @@
  * Premium Operations Dashboard Core
  * 
  * Dynamic Telemetry Integration, SVG Schematic Mapping,
- * AI Briefings, and Ambient Background System
+ * AI Briefings, Ambient Background System, and Operations API client
  * 
- * ALL existing WebSocket, REST API, chart, alert, briefing,
- * and chat functionality preserved exactly.
+ * All original visual themes and styling preserved exactly.
+ * All WebSocket feeds and telemetry algorithms kept.
  * ═══════════════════════════════════════════════════════════════════════
  */
 
@@ -18,12 +18,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const WS_URL = `${WS_PROTOCOL}//${window.location.host}`;
   const API_INSIGHT_URL = '/api/insight';
   const API_QUERY_URL = '/api/query';
+  const API_ZONES_URL = '/api/zones';
+  const API_OPERATIONS_URL = '/api/operations';
 
   /* ─── DOM Element References ─── */
   const wsStatusDot = document.getElementById('ws-status-dot');
   const wsStatusText = document.getElementById('ws-status-text');
   const headerClock = document.getElementById('header-clock');
 
+  // Match info header elements
+  const headerMatch = document.getElementById('header-match');
+  const headerAttendance = document.getElementById('header-attendance');
+  const headerTemp = document.getElementById('header-temp');
+  const headerWeather = document.getElementById('header-weather');
+
+  // KPI elements
   const kpiTotalOccupancy = document.getElementById('kpi-total-occupancy');
   const kpiCriticalZones = document.getElementById('kpi-critical-zones');
   const kpiAvgTrend = document.getElementById('kpi-avg-trend');
@@ -34,8 +43,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const kpiTrendChip = document.getElementById('kpi-trend-chip');
   const kpiWarningChip = document.getElementById('kpi-warning-chip');
 
+  // Grid/Layouts
   const zonesGrid = document.getElementById('zones-grid');
+  const btnExportCsv = document.getElementById('btn-export-csv');
 
+  // Briefing panel
   const btnRefreshInsight = document.getElementById('btn-refresh-insight');
   const insightLoading = document.getElementById('insight-loading');
   const briefingTextElement = document.getElementById('briefing-text-element');
@@ -43,11 +55,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const briefingTimeStamp = document.getElementById('briefing-time-stamp');
   const briefingConfidence = document.getElementById('briefing-confidence');
 
+  // Alerts panel
   const alertBadgeCount = document.getElementById('alert-badge-count');
   const alertListContainer = document.getElementById('alert-list-container');
   const noAlertsView = document.getElementById('no-alerts-view');
 
-  const staffChatWidget = document.getElementById('staff-chat-widget');
+  // Chat widgets
   const chatThreadBox = document.getElementById('chat-thread-box');
   const chatQueryEcho = document.getElementById('chat-query-echo');
   const chatResponseText = document.getElementById('chat-response-text');
@@ -55,11 +68,58 @@ document.addEventListener('DOMContentLoaded', () => {
   const chatQueryInput = document.getElementById('chat-query-input');
   const btnSubmitChat = document.getElementById('btn-submit-chat');
 
+  // Quick Operations Buttons
+  const btnOpOpenGates = document.getElementById('btn-op-open-gates');
+  const btnOpDeployStaff = document.getElementById('btn-op-deploy-staff');
+  const btnOpPaSystem = document.getElementById('btn-op-pa-system');
+  const btnOpMedical = document.getElementById('btn-op-medical');
+
+  // System Health badge elements
+  const systemHealthDot = document.getElementById('health-dot');
+  const systemHealthText = document.getElementById('health-text');
+
+  // Footer elements
+  const footerStatusDot = document.getElementById('footer-status-dot');
+  const footerStatusText = document.getElementById('footer-status-text');
+  const footerEngineStatus = document.getElementById('footer-engine-status');
+
+  // Toast Container
+  const toastContainer = document.getElementById('toast-container');
+
+  // Modals — Zone Detail
+  const zoneDetailModal = document.getElementById('zone-detail-modal');
+  const btnCloseZoneModal = document.getElementById('btn-close-zone-modal');
+  const modalZoneIcon = document.getElementById('modal-zone-icon');
+  const modalZoneName = document.getElementById('modal-zone-name');
+  const modalZoneSubtitle = document.getElementById('modal-zone-subtitle');
+  const modalOccupancy = document.getElementById('modal-occupancy');
+  const modalCurrentCount = document.getElementById('modal-current-count');
+  const modalCapacity = document.getElementById('modal-capacity');
+  const modalRemaining = document.getElementById('modal-remaining');
+  const modalStatus = document.getElementById('modal-status');
+  const modalTrend = document.getElementById('modal-trend');
+  const modalQueueTime = document.getElementById('modal-queue-time');
+  const modalRedirect = document.getElementById('modal-redirect');
+  const modalRecText = document.getElementById('modal-recommendation-text');
+  const modalAlertsList = document.getElementById('modal-alerts-list');
+
+  // Modals — Confirm Action Dialog
+  const confirmDialog = document.getElementById('confirm-dialog');
+  const btnCloseConfirm = document.getElementById('btn-close-confirm');
+  const btnConfirmCancel = document.getElementById('btn-confirm-cancel');
+  const btnConfirmProceed = document.getElementById('btn-confirm-proceed');
+  const confirmTitle = document.getElementById('confirm-title');
+  const confirmMessage = document.getElementById('confirm-message');
+  const confirmProceedText = document.getElementById('confirm-proceed-text');
+  const confirmSpinner = document.getElementById('confirm-spinner');
+
   /* ─── In-Memory State ─── */
   let socket = null;
-  let zoneCharts = {};   // Maps zoneId -> Chart.js instance for sparklines
-  let kpiCharts = {};    // Maps kpiId -> Chart.js instance
+  let zoneCharts = {};       // Maps zoneId -> Chart.js instance for sparklines
+  let kpiCharts = {};        // Maps kpiId -> Chart.js instance
+  let modalChart = null;     // Single Chart.js instance for the modal detail view
   let alertCount = 0;
+  let activeConfirmCallback = null;
 
   // Previous KPI values for interpolation animation
   let prevKpis = {
@@ -82,8 +142,118 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
   /* ═══════════════════════════════════════════════════════════════════
+     SECURITY & SANITIZATION UTILITIES
+     ═══════════════════════════════════════════════════════════════════ */
+
+  /**
+   * Escape potentially malicious HTML characters to prevent XSS.
+   */
+  function escapeHTML(str) {
+    if (!str) return '';
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#x27;')
+      .replace(/\//g, '&#x2F;');
+  }
+
+
+  /* ═══════════════════════════════════════════════════════════════════
+     TOAST NOTIFICATION ENGINE
+     ═══════════════════════════════════════════════════════════════════ */
+
+  /**
+   * Show a fleeting operational notification toast on screen.
+   * @param {string} title — Short heading (e.g. SYSTEM, SUCCESS, AI)
+   * @param {string} body — Main description text
+   * @param {string} type — success | warning | danger | info | ai
+   * @param {number} duration — Time in ms before auto-dismiss
+   */
+  function showToast(title, body, type = 'info', duration = 5000) {
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+
+    const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false });
+
+    toast.innerHTML = `
+      <div class="toast-header">
+        <span>${escapeHTML(title)}</span>
+        <span class="toast-time">${timestamp}</span>
+      </div>
+      <div class="toast-body">${escapeHTML(body)}</div>
+    `;
+
+    toastContainer.appendChild(toast);
+
+    // Trigger transition Reflow
+    setTimeout(() => {
+      toast.classList.add('show');
+    }, 10);
+
+    // Auto-remove scheduling
+    setTimeout(() => {
+      toast.classList.remove('show');
+      toast.addEventListener('transitionend', () => {
+        toast.remove();
+      });
+    }, duration);
+  }
+
+
+  /* ═══════════════════════════════════════════════════════════════════
+     CONFIRMATION DIALOG MODAL
+     ═══════════════════════════════════════════════════════════════════ */
+
+  /**
+   * Opens the custom confirmation dialog.
+   * @param {string} title - Title of dialog
+   * @param {string} message - Details of action
+   * @param {function} onConfirm - Callback if proceed clicked
+   */
+  function showConfirmDialog(title, message, onConfirm) {
+    confirmTitle.textContent = title;
+    confirmMessage.textContent = message;
+    confirmDialog.classList.remove('hidden');
+    confirmProceedText.textContent = 'Proceed';
+    confirmSpinner.classList.add('hidden');
+    btnConfirmProceed.disabled = false;
+    btnConfirmCancel.disabled = false;
+    btnCloseConfirm.disabled = false;
+
+    activeConfirmCallback = async () => {
+      btnConfirmProceed.disabled = true;
+      btnConfirmCancel.disabled = true;
+      btnCloseConfirm.disabled = true;
+      confirmProceedText.textContent = 'Executing...';
+      confirmSpinner.classList.remove('hidden');
+
+      try {
+        await onConfirm();
+        confirmDialog.classList.add('hidden');
+      } catch (err) {
+        console.error("Confirm callback error:", err);
+        showToast("Operation Failed", err.message || "An error occurred during execution.", "danger");
+        confirmDialog.classList.add('hidden');
+      }
+    };
+  }
+
+  function hideConfirmDialog() {
+    confirmDialog.classList.add('hidden');
+    activeConfirmCallback = null;
+  }
+
+  btnConfirmProceed.addEventListener('click', () => {
+    if (activeConfirmCallback) activeConfirmCallback();
+  });
+  btnConfirmCancel.addEventListener('click', hideConfirmDialog);
+  btnCloseConfirm.addEventListener('click', hideConfirmDialog);
+
+
+  /* ═══════════════════════════════════════════════════════════════════
      AMBIENT PARTICLE BACKGROUND SYSTEM
-     Subtle floating particles for cinematic atmosphere
      ═══════════════════════════════════════════════════════════════════ */
 
   function initParticleSystem() {
@@ -102,7 +272,6 @@ document.addEventListener('DOMContentLoaded', () => {
     resize();
     window.addEventListener('resize', resize);
 
-    // Seed particles
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       particles.push({
         x: Math.random() * canvas.width,
@@ -121,7 +290,6 @@ document.addEventListener('DOMContentLoaded', () => {
         p.x += p.vx;
         p.y += p.vy;
 
-        // Wrap around edges
         if (p.x < 0) p.x = canvas.width;
         if (p.x > canvas.width) p.x = 0;
         if (p.y < 0) p.y = canvas.height;
@@ -158,14 +326,12 @@ document.addEventListener('DOMContentLoaded', () => {
      SVG ICON LIBRARIES
      ═══════════════════════════════════════════════════════════════════ */
 
-  // Trend Arrow Icons
   const TrendIcons = {
     rising: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>`,
     falling: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>`,
     stable: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>`
   };
 
-  // Zone Icons
   const ZoneIcons = {
     gate_a: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M12 2v9M8 5h8"/></svg>`,
     gate_b: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M12 2v9M8 5h8"/></svg>`,
@@ -182,10 +348,6 @@ document.addEventListener('DOMContentLoaded', () => {
      ANIMATION HELPERS
      ═══════════════════════════════════════════════════════════════════ */
 
-  /**
-   * Smooth counter interpolation with ease-out cubic.
-   * Animates a numeric value change over ~400ms.
-   */
   function animateValue(targetElement, start, end, duration) {
     if (!targetElement) return;
     let startTimestamp = null;
@@ -214,9 +376,6 @@ document.addEventListener('DOMContentLoaded', () => {
     window.requestAnimationFrame(step);
   }
 
-  /**
-   * Typing text character-by-character printout with generation safety.
-   */
   function typeWriteText(targetTextElement, text, cursorElement, speed = 15, generation = null) {
     if (typingInterval) {
       clearInterval(typingInterval);
@@ -228,7 +387,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let index = 0;
     typingInterval = setInterval(() => {
-      // Abort if a newer briefing generation started
       if (generation !== null && generation !== briefingGeneration) {
         clearInterval(typingInterval);
         typingInterval = null;
@@ -247,7 +405,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
   /* ═══════════════════════════════════════════════════════════════════
-     STATUS THRESHOLD LOGIC (Shared single source of truth)
+     STATUS THRESHOLD LOGIC
      ═══════════════════════════════════════════════════════════════════ */
 
   function getStatusCategory(occupancy) {
@@ -256,7 +414,6 @@ document.addEventListener('DOMContentLoaded', () => {
     return 'critical';
   }
 
-  // Theme color mapping for chart lines
   const ColorsMap = {
     normal: { border: '#00FFB3', fillStart: 'rgba(0, 255, 179, 0.08)' },
     warning: { border: '#FFC857', fillStart: 'rgba(255, 200, 87, 0.08)' },
@@ -266,7 +423,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ═══════════════════════════════════════════════════════════════════
      CHART.JS SPARKLINE FACTORY
-     Dark transparent, gradient fill, glow effect, no axes/legends
      ═══════════════════════════════════════════════════════════════════ */
 
   function createSparklineChart(canvasId, historyData, strokeColor, fillColor) {
@@ -312,6 +468,160 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
   /* ═══════════════════════════════════════════════════════════════════
+     STADIUM OPERATIONS SYSTEM INTERACTION (ZONE DRILL DOWN)
+     ═══════════════════════════════════════════════════════════════════ */
+
+  async function showZoneDetail(zoneId) {
+    // Open modal loading UI
+    modalZoneIcon.className = 'modal-icon';
+    modalZoneIcon.innerHTML = ZoneIcons[zoneId] || '';
+    modalZoneName.textContent = 'Loading...';
+    modalZoneSubtitle.textContent = 'Telemetry grid fetching';
+    modalOccupancy.textContent = '—';
+    modalCurrentCount.textContent = '—';
+    modalCapacity.textContent = '—';
+    modalRemaining.textContent = '—';
+    modalStatus.textContent = '—';
+    modalTrend.textContent = '—';
+    modalQueueTime.textContent = '—';
+    modalRedirect.textContent = '—';
+    modalRecText.textContent = 'Fetching operations analysis from server...';
+    modalAlertsList.innerHTML = '<div class="spinner-ring" style="margin: 10px auto;"></div>';
+
+    zoneDetailModal.classList.remove('hidden');
+
+    try {
+      const res = await fetch(`${API_ZONES_URL}/${zoneId}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to load details.`);
+      const data = await res.json();
+
+      // Render stats
+      modalZoneName.textContent = data.name;
+      modalZoneSubtitle.textContent = `ZONE INDEX ID: ${data.id.toUpperCase()}`;
+      modalOccupancy.textContent = `${data.occupancy}%`;
+      modalCurrentCount.textContent = data.currentCount.toLocaleString();
+      modalCapacity.textContent = data.capacity.toLocaleString();
+      modalRemaining.textContent = data.remaining.toLocaleString();
+
+      modalStatus.textContent = data.status.toUpperCase();
+      modalStatus.className = `modal-stat-value ${data.status}`;
+
+      modalTrend.textContent = data.trend.toUpperCase();
+      modalTrend.className = `modal-stat-value ${data.trend}`;
+
+      modalQueueTime.textContent = `${data.queueTimeMinutes} MIN`;
+      modalRedirect.textContent = `${data.redirectSuggestion.name} (${data.redirectSuggestion.occupancy}%)`;
+
+      // Set status coloring on icon
+      modalZoneIcon.className = `modal-icon ${data.status}`;
+
+      // AI Recommendation
+      modalRecText.textContent = data.recommendation;
+
+      // Modal Alert timeline
+      modalAlertsList.innerHTML = '';
+      if (data.recentAlerts && data.recentAlerts.length > 0) {
+        data.recentAlerts.forEach(alert => {
+          const item = document.createElement('div');
+          item.className = 'modal-alert-item';
+          item.innerHTML = `
+            <div class="modal-alert-time">${escapeHTML(alert.timestamp)}</div>
+            <div class="modal-alert-desc">${escapeHTML(alert.staff_action)}</div>
+          `;
+          modalAlertsList.appendChild(item);
+        });
+      } else {
+        modalAlertsList.innerHTML = '<p style="font-size: 12px; color: var(--text-muted); margin: 0;">No active bottleneck triggers recorded for this zone.</p>';
+      }
+
+      // Recreate Chart
+      if (modalChart) {
+        modalChart.destroy();
+      }
+
+      const canvas = document.getElementById('modal-zone-chart');
+      const ctx = canvas.getContext('2d');
+      const themeColors = ColorsMap[data.status] || ColorsMap.normal;
+
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height || 140);
+      grad.addColorStop(0, themeColors.fillStart);
+      grad.addColorStop(1, 'rgba(11, 16, 32, 0)');
+
+      modalChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: ['T-10', 'T-9', 'T-8', 'T-7', 'T-6', 'T-5', 'T-4', 'T-3', 'T-2', 'Current'],
+          datasets: [{
+            label: 'Occupancy %',
+            data: [...data.history],
+            borderColor: themeColors.border,
+            backgroundColor: grad,
+            fill: true,
+            borderWidth: 2,
+            pointRadius: 3,
+            pointHoverRadius: 5,
+            pointBackgroundColor: themeColors.border,
+            pointBorderColor: '#0b1020',
+            pointBorderWidth: 1.5,
+            tension: 0.4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(255, 255, 255, 0.03)' },
+              ticks: { color: 'var(--text-muted)', font: { size: 9, family: 'var(--font-mono)' } }
+            },
+            y: {
+              min: 0,
+              max: 100,
+              grid: { color: 'rgba(255, 255, 255, 0.03)' },
+              ticks: { color: 'var(--text-muted)', font: { size: 9, family: 'var(--font-mono)' } }
+            }
+          }
+        }
+      });
+
+    } catch (err) {
+      console.error(err);
+      modalZoneName.textContent = 'Communication Failure';
+      modalRecText.textContent = `Error: ${err.message}. Live feeds still operating.`;
+      modalAlertsList.innerHTML = '';
+      showToast("Access Error", `Could not retrieve telemetry detail for ${zoneId}`, "danger");
+    }
+  }
+
+  // Close modals
+  btnCloseZoneModal.addEventListener('click', () => {
+    zoneDetailModal.classList.add('hidden');
+    if (modalChart) {
+      modalChart.destroy();
+      modalChart = null;
+    }
+  });
+
+
+  /* ═══════════════════════════════════════════════════════════════════
+     STADIUM MAP INTERACTIONS
+     ═══════════════════════════════════════════════════════════════════ */
+
+  function wireMapPaths() {
+    const paths = document.querySelectorAll('.stadium-zone-path');
+    paths.forEach(path => {
+      const zoneId = path.id.replace('map-', '');
+      path.addEventListener('click', () => {
+        showZoneDetail(zoneId);
+      });
+    });
+  }
+
+
+  /* ═══════════════════════════════════════════════════════════════════
      INITIAL DASHBOARD RENDER
      ═══════════════════════════════════════════════════════════════════ */
 
@@ -324,6 +634,15 @@ document.addEventListener('DOMContentLoaded', () => {
       card.id = `zone-card-${zone.id}`;
       card.className = `zone-card ${status}`;
       card.style.animationDelay = `${0.05 * idx}s`;
+      card.style.cursor = 'pointer';
+
+      // Click card to open modal
+      card.addEventListener('click', (e) => {
+        // Prevent opening detail view if user clicked inside sparkline canvas directly
+        if (e.target.tagName !== 'CANVAS') {
+          showZoneDetail(zone.id);
+        }
+      });
 
       const circ = 188.5;
       const offset = circ - (zone.occupancy / 100) * circ;
@@ -343,7 +662,6 @@ document.addEventListener('DOMContentLoaded', () => {
           </span>
         </div>
         <div class="zone-card-middle">
-          <!-- Circular Progress Ring -->
           <div class="progress-ring-container">
             <svg class="progress-ring-svg">
               <circle class="progress-ring-circle-bg" cx="38" cy="38" r="30" />
@@ -356,7 +674,6 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           </div>
           
-          <!-- Sparkline -->
           <div class="zone-sparkline-box">
             <canvas id="chart-${zone.id}"></canvas>
           </div>
@@ -384,6 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initKpisHistory(zones);
     renderKpiSparklines();
     updateSummaryStats(zones, true);
+    wireMapPaths();
   }
 
 
@@ -433,29 +751,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const status = getStatusCategory(zone.occupancy);
 
-      // Update card state class
       card.className = `zone-card ${status}`;
 
-      // Update status chip text
       const statusChipText = card.querySelector('.status-chip span:last-child');
       if (statusChipText) {
         statusChipText.textContent = status;
       }
 
-      // Update ring value
       document.getElementById(`${zone.id}-ring-val`).textContent = `${zone.occupancy}%`;
 
-      // Update circular progress offset
       const ring = document.getElementById(`${zone.id}-ring`);
       const circ = 188.5;
       ring.setAttribute('stroke-dashoffset', circ - (zone.occupancy / 100) * circ);
 
-      // Update trend footer
       const footerTrend = card.querySelector('.zone-trend-display');
       footerTrend.className = `zone-trend-display ${zone.trend}`;
       footerTrend.innerHTML = `<span class="zone-trend-icon">${TrendIcons[zone.trend]}</span><span>${zone.trend}</span>`;
 
-      // Update sparkline chart
       const chart = zoneCharts[zone.id];
       if (chart) {
         chart.data.datasets[0].data = [...zone.history];
@@ -471,12 +783,41 @@ document.addEventListener('DOMContentLoaded', () => {
         chart.update('none');
       }
 
-      // Update stadium map zone colors
       const blueprintPath = document.getElementById(`map-${zone.id}`);
       if (blueprintPath) {
         blueprintPath.setAttribute('class', `stadium-zone-path ${status}`);
       }
     });
+
+    // If modal is open for a zone, update it live
+    if (zoneDetailModal && !zoneDetailModal.classList.contains('hidden') && modalZoneName.textContent !== 'Loading...') {
+      const openZoneId = modalZoneSubtitle.textContent.replace('ZONE INDEX ID: ', '').toLowerCase();
+      const updatedZone = zones.find(z => z.id === openZoneId);
+      if (updatedZone) {
+        const statsStatus = getStatusCategory(updatedZone.occupancy);
+        const currentCount = Math.round((updatedZone.occupancy / 100) * updatedZone.capacity);
+
+        modalOccupancy.textContent = `${updatedZone.occupancy}%`;
+        modalCurrentCount.textContent = currentCount.toLocaleString();
+        modalRemaining.textContent = (updatedZone.capacity - currentCount).toLocaleString();
+
+        modalStatus.textContent = statsStatus.toUpperCase();
+        modalStatus.className = `modal-stat-value ${statsStatus}`;
+
+        modalTrend.textContent = updatedZone.trend.toUpperCase();
+        modalTrend.className = `modal-stat-value ${updatedZone.trend}`;
+
+        modalZoneIcon.className = `modal-icon ${statsStatus}`;
+
+        // Live update the modal chart
+        if (modalChart) {
+          modalChart.data.datasets[0].data = [...updatedZone.history];
+          const colors = ColorsMap[statsStatus];
+          modalChart.data.datasets[0].borderColor = colors.border;
+          modalChart.update('none');
+        }
+      }
+    }
 
     updateSummaryStats(zones, false);
   }
@@ -505,6 +846,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const averageLoad = Math.round((currentLoad / totalCap) * 100);
+
+    // Dynamic attendance calculation in header
+    headerAttendance.textContent = Math.round(currentLoad).toLocaleString();
 
     let overallTrendText = 'STABLE';
     let trendColor = 'stable';
@@ -537,7 +881,6 @@ document.addEventListener('DOMContentLoaded', () => {
       kpiAvgTrend.textContent = overallTrendText;
     }
 
-    // Store previous values
     prevKpis.totalOccupancy = averageLoad;
     prevKpis.criticalZones = criticalCount;
     prevKpis.nearingCapacity = warningCount;
@@ -556,6 +899,18 @@ document.addEventListener('DOMContentLoaded', () => {
     kpiWarningChip.textContent = `${warningCount} Zone${warningCount !== 1 ? 's' : ''}`;
     kpiWarningChip.className = `kpi-chip ${warningCount === 0 ? 'success' : 'warning'}`;
 
+    // Dynamically update System Health Badge based on bottlenecks
+    if (criticalCount > 0) {
+      systemHealthDot.className = 'health-dot danger';
+      systemHealthText.textContent = `${criticalCount} BOTTLENECK${criticalCount > 1 ? 'S' : ''} ACTIVE`;
+    } else if (warningCount > 0) {
+      systemHealthDot.className = 'health-dot warning';
+      systemHealthText.textContent = 'TELEMETRY WARNINGS';
+    } else {
+      systemHealthDot.className = 'health-dot';
+      systemHealthText.textContent = 'SYSTEMS NOMINAL';
+    }
+
     // Update KPI sparkline charts
     if (!isInitial) {
       for (let kpiKey in kpiCharts) {
@@ -568,7 +923,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
   /* ═══════════════════════════════════════════════════════════════════
-     ALERT TIMELINE INJECTION
+     ALERT TIMELINE INJECTION (HARDENED AGAINST XSS)
      ═══════════════════════════════════════════════════════════════════ */
 
   function injectTimelineAlert(alert) {
@@ -579,27 +934,122 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const alertItem = document.createElement('div');
     alertItem.className = 'alert-item critical';
+
+    // XSS mitigation: populate details securely using escapeHTML
     alertItem.innerHTML = `
       <div class="alert-item-header">
-        <span class="alert-item-title">Surge Spike Alert: ${alert.zoneName}</span>
-        <span class="alert-item-time">${alert.timestamp}</span>
+        <span class="alert-item-title">Surge Spike Alert: ${escapeHTML(alert.zoneName)}</span>
+        <span class="alert-item-time">${escapeHTML(alert.timestamp)}</span>
       </div>
-      <p class="alert-item-directive">${alert.staff_action}</p>
+      <p class="alert-item-directive">${escapeHTML(alert.staff_action)}</p>
       <div class="alert-item-translations">
         <div class="alert-lang-row">
           <span class="alert-lang-lbl">EN</span>
-          <span>${alert.fan_english}</span>
+          <span>${escapeHTML(alert.fan_english)}</span>
         </div>
         <div class="alert-lang-row">
           <span class="alert-lang-lbl">ES</span>
-          <span>${alert.fan_spanish}</span>
+          <span>${escapeHTML(alert.fan_spanish)}</span>
         </div>
       </div>
     `;
 
     alertListContainer.insertBefore(alertItem, alertListContainer.firstChild);
     alertListContainer.scrollTop = 0;
+
+    // Show toast for alert trigger
+    showToast(`CRITICAL SPIKE: ${alert.zoneName}`, `${alert.occupancy}% occupancy bottleneck detected. Directives dispatched.`, "danger");
   }
+
+
+  /* ═══════════════════════════════════════════════════════════════════
+     QUICK OPERATIONS CALLER
+     ═══════════════════════════════════════════════════════════════════ */
+
+  /**
+   * Calls the operations API, handles loading/spinner, success/errors, and toasts.
+   * @param {string} action — open-gates | deploy-staff | pa-system | medical
+   * @param {HTMLButtonElement} buttonEl — Clicked operation button
+   */
+  async function executeOperation(action, buttonEl) {
+    const originalText = buttonEl.querySelector('span').textContent;
+    const originalIcon = buttonEl.querySelector('svg').outerHTML;
+
+    // Set loading state
+    buttonEl.disabled = true;
+    buttonEl.innerHTML = `<div class="btn-spinner" style="margin: 0 auto; border-top-color: var(--text-primary);"></div>`;
+
+    try {
+      const res = await fetch(`/api/operations/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+      if (!res.ok) throw new Error(`Server returned status ${res.status}`);
+      const data = await res.json();
+
+      // Show success toast
+      showToast("Operation Success", data.message, "success");
+
+    } catch (err) {
+      console.error(err);
+      showToast("Operation Error", `Unable to complete request: ${err.message}`, "danger");
+    } finally {
+      // Restore button text
+      buttonEl.disabled = false;
+      buttonEl.innerHTML = `${originalIcon}<span>${originalText}</span>`;
+    }
+  }
+
+  // Open Gates Wire
+  btnOpOpenGates.addEventListener('click', () => {
+    showConfirmDialog(
+      "Confirm Emergency Access",
+      "Are you sure you want to trigger 'Open Gates' across all stadium entrances? This will activate all auxiliary turnstiles and secondary passages immediately.",
+      () => executeOperation('open-gates', btnOpOpenGates)
+    );
+  });
+
+  // Deploy Staff Wire
+  btnOpDeployStaff.addEventListener('click', () => {
+    showConfirmDialog(
+      "Deploy Tactical Personnel",
+      "This action will immediately deploy emergency crowd control personnel to congested sections. ETA is 2-4 minutes.",
+      () => executeOperation('deploy-staff', btnOpDeployStaff)
+    );
+  });
+
+  // PA System Wire
+  btnOpPaSystem.addEventListener('click', () => {
+    showConfirmDialog(
+      "PA System Announcement",
+      "Broadcast crowd management instructions to the public address systems? The message will dynamically guide fans towards clearer gates.",
+      () => executeOperation('pa-system', btnOpPaSystem)
+    );
+  });
+
+  // Medical Support Wire
+  btnOpMedical.addEventListener('click', () => {
+    showConfirmDialog(
+      "Dispatch Emergency Medical Unit",
+      "This will dispatch the nearest stadium medical crew to the densest zone immediately. Dispatch details will log inside operational systems.",
+      () => executeOperation('medical', btnOpMedical)
+    );
+  });
+
+
+  /* ═══════════════════════════════════════════════════════════════════
+     EXPORT CSV CLIENT
+     ═══════════════════════════════════════════════════════════════════ */
+
+  btnExportCsv.addEventListener('click', () => {
+    const frame = document.createElement('iframe');
+    frame.style.display = 'none';
+    frame.src = '/api/export/zones';
+    document.body.appendChild(frame);
+    setTimeout(() => frame.remove(), 1000);
+    showToast("Export Initiated", "Telemetry grids CSV report downloaded.", "success");
+  });
 
 
   /* ═══════════════════════════════════════════════════════════════════
@@ -616,6 +1066,13 @@ document.addEventListener('DOMContentLoaded', () => {
       console.log('Ops Command WS feed active.');
       wsStatusDot.className = 'status-pulse online';
       wsStatusText.textContent = 'CONNECTED';
+
+      // Footer sync
+      footerStatusDot.className = 'footer-status-dot';
+      footerStatusText.textContent = 'All Systems Operational';
+      footerEngineStatus.textContent = 'Telemetry Engine Active';
+
+      showToast("Operations Stream Live", "Connected to the stadium command center telemetry network.", "info");
     };
 
     socket.onmessage = (event) => {
@@ -624,6 +1081,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         switch (payload.type) {
           case 'INITIAL_STATE':
+            // Match info headers mapping
+            if (payload.matchInfo) {
+              headerMatch.textContent = payload.matchInfo.matchName;
+              headerTemp.textContent = `${payload.matchInfo.temperature}°C`;
+              headerWeather.textContent = payload.matchInfo.weather;
+            }
+
             buildDashboardUI(payload.zones);
             if (payload.alerts && payload.alerts.length > 0) {
               payload.alerts.forEach(alert => injectTimelineAlert(alert));
@@ -639,7 +1103,6 @@ document.addEventListener('DOMContentLoaded', () => {
             break;
 
           case 'BRIEFING_UPDATE':
-            // Cancel active typing immediately
             if (typingInterval) {
               clearInterval(typingInterval);
               typingInterval = null;
@@ -656,6 +1119,10 @@ document.addEventListener('DOMContentLoaded', () => {
             injectTimelineAlert(payload.alert);
             break;
 
+          case 'OPERATION_EXECUTED':
+            showToast("System Operation Executed", `${payload.operation.message} (${payload.operation.timestamp})`, "info");
+            break;
+
           default:
             break;
         }
@@ -668,6 +1135,14 @@ document.addEventListener('DOMContentLoaded', () => {
       console.warn('Ops Command WS feed link lost. Retrying link in 5s...');
       wsStatusDot.className = 'status-pulse offline';
       wsStatusText.textContent = 'DISCONNECTED';
+
+      // Footer sync
+      footerStatusDot.className = 'footer-status-dot offline';
+      footerStatusText.textContent = 'Telemetry Link Disconnected';
+      footerEngineStatus.textContent = 'Offline Telemetry Simulation';
+
+      showToast("Link Terminated", "Operations feed lost. Attempting auto-reconnect...", "danger");
+
       setTimeout(connectWebSocket, 5000);
     };
 
@@ -706,11 +1181,13 @@ document.addEventListener('DOMContentLoaded', () => {
       typeWriteText(briefingTextElement, data.briefing, briefingCursor, 14, thisGeneration);
       briefingTimeStamp.textContent = `Last calculated: ${data.timestamp}`;
       briefingConfidence.textContent = `CONFIDENCE: ${Math.floor(Math.random() * 4) + 96}%`;
+      showToast("Tactical Briefing Re-calculated", "GenAI analyst successfully analyzed latest telemetry feeds.", "ai");
     } catch (error) {
       console.error("Ops Briefing update error:", error);
       if (thisGeneration === briefingGeneration) {
         briefingTextElement.innerHTML = `<span style="color: var(--color-danger)">⚠️ Command briefing update failed. Telemetry grids are active. Review log feed.</span>`;
         briefingCursor.style.display = 'none';
+        showToast("Briefing Refresh Error", `Unable to compile new dashboard intelligence summary: ${error.message}`, "danger");
       }
     } finally {
       insightLoading.classList.add('hidden');
@@ -728,6 +1205,12 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     const query = chatQueryInput.value.trim();
     if (!query) return;
+
+    // Validate length limit
+    if (query.length > 500) {
+      showToast("Validation Error", "Query is limited to 500 characters maximum.", "warning");
+      return;
+    }
 
     chatQueryInput.value = '';
     chatQueryInput.disabled = true;
@@ -751,6 +1234,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       console.error("Query API communication failure:", error);
       chatResponseText.innerHTML = `<span style="color: var(--color-danger)">⚠️ Telemetry link error. Direct assistance is temporarily offline. Live feeds remain active.</span>`;
+      showToast("Assistant Offline", `Unable to transmit query to tactical agent: ${error.message}`, "danger");
     } finally {
       chatQueryInput.disabled = false;
       btnSubmitChat.disabled = false;

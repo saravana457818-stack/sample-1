@@ -63,19 +63,19 @@
         <div class="match-info-item">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span class="match-label">Attendance</span>
-          <span class="match-value" id="header-attendance">67,420</span>
+          <span class="match-value" id="header-attendance">—</span>
         </div>
         <div class="header-divider"></div>
         <div class="match-info-item">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
           <span class="match-label">Temp</span>
-          <span class="match-value" id="header-temp">24°C</span>
+          <span class="match-value" id="header-temp">—</span>
         </div>
         <div class="header-divider"></div>
         <div class="match-info-item">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
           <span class="match-label">Weather</span>
-          <span class="match-value" id="header-weather">Clear</span>
+          <span class="match-value" id="header-weather">—</span>
         </div>
       </div>
       
@@ -97,8 +97,8 @@
 
         <!-- System Health Dot -->
         <div class="system-health-badge" id="system-health-badge">
-          <span class="health-dot"></span>
-          <span>SYSTEMS NOMINAL</span>
+          <span class="health-dot" id="health-dot"></span>
+          <span id="health-text">SYSTEMS NOMINAL</span>
         </div>
         
         <!-- Live Clock -->
@@ -253,10 +253,16 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
                 <h2>Operations Zone Telemetry</h2>
               </div>
-              <span class="grid-section-meta" id="grid-meta-tag">
-                <span class="meta-dot"></span>
-                BROADCAST ACTIVE
-              </span>
+              <div class="grid-header-actions">
+                <button class="btn-export-csv" id="btn-export-csv" title="Export current zone data as CSV">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Export CSV</span>
+                </button>
+                <span class="grid-section-meta" id="grid-meta-tag">
+                  <span class="meta-dot"></span>
+                  BROADCAST ACTIVE
+                </span>
+              </div>
             </div>
             
             <div class="zones-grid" id="zones-grid">
@@ -338,6 +344,7 @@
                 placeholder="Ask ops assistant... (e.g. 'Which gate is clearest?')" 
                 required 
                 autocomplete="off"
+                maxlength="500"
               >
               <button type="submit" id="btn-submit-chat" class="btn-chat-submit" aria-label="Send Query">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -377,19 +384,19 @@
             <h3>Quick Operations</h3>
           </div>
           <div class="quick-ops-grid">
-            <button class="quick-op-btn" title="Open all secondary gates">
+            <button class="quick-op-btn" id="btn-op-open-gates" title="Open all secondary gates">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
               <span>Open Gates</span>
             </button>
-            <button class="quick-op-btn" title="Deploy emergency stewards">
+            <button class="quick-op-btn" id="btn-op-deploy-staff" title="Deploy emergency stewards">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <span>Deploy Staff</span>
             </button>
-            <button class="quick-op-btn" title="Activate PA announcement">
+            <button class="quick-op-btn" id="btn-op-pa-system" title="Activate PA announcement">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
               <span>PA System</span>
             </button>
-            <button class="quick-op-btn" title="Request medical unit">
+            <button class="quick-op-btn" id="btn-op-medical" title="Request medical unit">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
               <span>Medical</span>
             </button>
@@ -405,16 +412,128 @@
     ═══════════════════════════════════════════════════════════ -->
     <footer class="app-footer">
       <div class="footer-left">
-        <span class="footer-status-dot"></span>
-        <span>All Systems Operational</span>
+        <span class="footer-status-dot" id="footer-status-dot"></span>
+        <span id="footer-status-text">All Systems Operational</span>
       </div>
       <p>&copy; FIFA WORLD CUP 2026 &bull; STADIUM OPERATIONS PLATFORM &bull; ALL RIGHTS RESERVED</p>
       <div class="footer-right">
-        <span>WebSocket v2.4</span>
+        <span id="footer-ws-version">WebSocket v2.4</span>
         <span class="footer-divider">&bull;</span>
-        <span>Telemetry Engine Active</span>
+        <span id="footer-engine-status">Telemetry Engine Active</span>
       </div>
     </footer>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       TOAST NOTIFICATION CONTAINER (fixed position)
+  ═══════════════════════════════════════════════════════════ -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       ZONE DETAIL MODAL OVERLAY
+  ═══════════════════════════════════════════════════════════ -->
+  <div id="zone-detail-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Zone Detail">
+    <div class="modal-glass">
+      <div class="modal-header">
+        <div class="modal-title-block">
+          <span class="modal-icon" id="modal-zone-icon"></span>
+          <div>
+            <h2 id="modal-zone-name">—</h2>
+            <span class="modal-subtitle" id="modal-zone-subtitle">Loading...</span>
+          </div>
+        </div>
+        <button class="modal-close-btn" id="btn-close-zone-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <!-- Stats Row -->
+        <div class="modal-stats-row">
+          <div class="modal-stat">
+            <span class="modal-stat-label">Occupancy</span>
+            <span class="modal-stat-value" id="modal-occupancy">—</span>
+          </div>
+          <div class="modal-stat">
+            <span class="modal-stat-label">Current Count</span>
+            <span class="modal-stat-value" id="modal-current-count">—</span>
+          </div>
+          <div class="modal-stat">
+            <span class="modal-stat-label">Capacity</span>
+            <span class="modal-stat-value" id="modal-capacity">—</span>
+          </div>
+          <div class="modal-stat">
+            <span class="modal-stat-label">Remaining</span>
+            <span class="modal-stat-value" id="modal-remaining">—</span>
+          </div>
+        </div>
+        <div class="modal-stats-row">
+          <div class="modal-stat">
+            <span class="modal-stat-label">Status</span>
+            <span class="modal-stat-value" id="modal-status">—</span>
+          </div>
+          <div class="modal-stat">
+            <span class="modal-stat-label">Trend</span>
+            <span class="modal-stat-value" id="modal-trend">—</span>
+          </div>
+          <div class="modal-stat">
+            <span class="modal-stat-label">Queue Time</span>
+            <span class="modal-stat-value" id="modal-queue-time">—</span>
+          </div>
+          <div class="modal-stat">
+            <span class="modal-stat-label">Redirect To</span>
+            <span class="modal-stat-value" id="modal-redirect">—</span>
+          </div>
+        </div>
+
+        <!-- History Chart -->
+        <div class="modal-chart-container">
+          <h4>Telemetry History (Last 10 Readings)</h4>
+          <div class="modal-chart-box">
+            <canvas id="modal-zone-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- AI Recommendation -->
+        <div class="modal-recommendation" id="modal-recommendation-section">
+          <h4>AI Recommendation</h4>
+          <p id="modal-recommendation-text">—</p>
+        </div>
+
+        <!-- Recent Alerts for this zone -->
+        <div class="modal-alerts-section" id="modal-alerts-section">
+          <h4>Recent Alerts</h4>
+          <div id="modal-alerts-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       CONFIRMATION DIALOG OVERLAY
+  ═══════════════════════════════════════════════════════════ -->
+  <div id="confirm-dialog" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Confirm Action">
+    <div class="modal-glass modal-glass--small">
+      <div class="modal-header">
+        <div class="modal-title-block">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-warning)" stroke-width="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <div>
+            <h2 id="confirm-title">Confirm Operation</h2>
+          </div>
+        </div>
+        <button class="modal-close-btn" id="btn-close-confirm" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message" class="confirm-message-text">Are you sure you want to proceed?</p>
+        <div class="confirm-actions">
+          <button class="btn-confirm-cancel" id="btn-confirm-cancel">Cancel</button>
+          <button class="btn-confirm-proceed" id="btn-confirm-proceed">
+            <span id="confirm-proceed-text">Proceed</span>
+            <div class="btn-spinner hidden" id="confirm-spinner"></div>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="app.js"></script>

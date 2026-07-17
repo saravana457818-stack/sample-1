@@ -33,7 +33,7 @@ const initialZones = [
   { id: 'transit_hub', name: 'Transit Hub', capacity: 20000, baseOccupancy: 40 }
 ];
 
-// Single source of truth status thresholds helper (Bug 1 Fix)
+// Single source of truth status thresholds helper
 function getStatusCategory(occupancy) {
   if (occupancy < 60) return 'normal';
   if (occupancy <= 85) return 'warning';
@@ -43,9 +43,8 @@ function getStatusCategory(occupancy) {
 // In-memory state of the stadium zones
 let zones = initialZones.map(zone => {
   const history = [];
-  // Populate initial mock history of last 10 points
   for (let i = 0; i < 10; i++) {
-    const variance = Math.floor(Math.random() * 11) - 5; // -5% to +5%
+    const variance = Math.floor(Math.random() * 11) - 5;
     history.push(Math.max(10, Math.min(95, zone.baseOccupancy + variance)));
   }
   const currentOccupancy = history[history.length - 1];
@@ -59,10 +58,10 @@ let zones = initialZones.map(zone => {
   };
 });
 
-// In-memory timestamps tracking last-alerted per zone (Bug 3 Fix)
-let lastAlertedTimestamps = {}; 
+// In-memory timestamps tracking last-alerted per zone
+let lastAlertedTimestamps = {};
 
-// Cache for GenAI Operational Briefings to prevent excessive API hits
+// Cache for GenAI Operational Briefings
 let cachedBriefing = {
   text: "Initializing system briefings. Please wait for first data cycle...",
   timestamp: 0
@@ -70,6 +69,39 @@ let cachedBriefing = {
 
 // Queue for pending alerts to send to clients
 let alertsLog = [];
+
+// ═══════════════════════════════════════════════════════════════
+// OPERATIONS LOG — Tracks all quick operations executed
+// ═══════════════════════════════════════════════════════════════
+let operationsLog = [];
+
+// Match metadata (simulated)
+const matchInfo = {
+  matchName: 'Group B — USA vs BRA',
+  venue: 'MetLife Stadium',
+  temperature: 24,
+  weather: 'Clear',
+  kickoff: '20:00',
+  matchday: 'Matchday 3'
+};
+
+// Gate states tracking
+let gateStates = {
+  gate_a: { status: 'open', secondaryOpen: false },
+  gate_b: { status: 'open', secondaryOpen: false },
+  gate_c: { status: 'open', secondaryOpen: false },
+  gate_d: { status: 'open', secondaryOpen: false }
+};
+
+// Staff deployment tracking
+let staffDeployments = [];
+
+// PA System state
+let paSystemActive = false;
+
+// Medical requests
+let medicalRequests = [];
+
 
 // Helper to broadcast JSON payload to all connected WebSocket clients
 function broadcast(payload) {
@@ -83,9 +115,18 @@ function broadcast(payload) {
 
 // Check if API key is configured
 function hasValidApiKey() {
-  return process.env.ANTHROPIC_API_KEY && 
-         process.env.ANTHROPIC_API_KEY !== 'MOCK_KEY_IF_NOT_SET' && 
-         process.env.ANTHROPIC_API_KEY.trim() !== '';
+  return process.env.ANTHROPIC_API_KEY &&
+    process.env.ANTHROPIC_API_KEY !== 'MOCK_KEY_IF_NOT_SET' &&
+    process.env.ANTHROPIC_API_KEY.trim() !== '';
+}
+
+// Compute live attendance from zone data
+function computeAttendance() {
+  let total = 0;
+  zones.forEach(z => {
+    total += Math.round((z.occupancy / 100) * z.capacity);
+  });
+  return total;
 }
 
 // Generate fallback alert (rule-based)
@@ -101,14 +142,13 @@ function getFallbackAlert(zoneName, occupancy, capacity) {
   };
 }
 
-// Generate GenAI Alert via Claude (claude-sonnet-4-5)
+// Generate GenAI Alert via Claude
 async function generateClaudeAlert(zoneName, occupancy, capacity) {
   if (!hasValidApiKey()) {
     console.log("No API key configured for AI services. Using fallback alert engine.");
     return getFallbackAlert(zoneName, occupancy, capacity);
   }
 
-  // Ensure prompt snaps exact percentage and instructs Claude to not hallucinate (Bug 4 Fix)
   const prompt = `You are a stadium crowd flow AI assistant for the FIFA World Cup 2026.
 A critical crowd bottleneck has occurred:
 Zone Name: "${zoneName}"
@@ -133,18 +173,14 @@ Constraints:
     });
 
     let responseText = response.content[0].text.trim();
-    // Strip markdown JSON blocks if returned
     if (responseText.startsWith('```')) {
       responseText = responseText.replace(/^```(json)?/, '').replace(/```$/, '').trim();
     }
-    
+
     const parsedAlert = JSON.parse(responseText);
 
-    // Bug 4 Fix: Sanitize any hallucinated percentage values in response text
-    // Replace any "XX%" that isn't the exact triggering occupancy with the correct value
     const sanitizePercentage = (text) => {
       return text.replace(/(\d+)%/g, (match, num) => {
-        // Only replace percentage values that look like occupancy figures (20-100 range)
         const n = parseInt(num, 10);
         if (n >= 20 && n <= 100 && n !== occupancy) {
           return `${occupancy}%`;
@@ -172,7 +208,7 @@ Constraints:
 setInterval(async () => {
   let spikedZoneId = null;
 
-  // 15% chance to simulate a sudden crowd surge in one random zone
+  // 15% chance to simulate a sudden crowd surge
   if (Math.random() < 0.15) {
     const randomIndex = Math.floor(Math.random() * zones.length);
     spikedZoneId = zones[randomIndex].id;
@@ -184,24 +220,21 @@ setInterval(async () => {
     let newOccupancy;
 
     if (zone.id === spikedZoneId) {
-      newOccupancy = Math.floor(Math.random() * 13) + 86; // 86% - 98%
+      newOccupancy = Math.floor(Math.random() * 13) + 86;
       console.log(`[SIMULATOR] Spiking surge at ${zone.name}: ${newOccupancy}%`);
     } else {
-      const change = Math.floor(Math.random() * 9) - 4; // -4% to +4%
+      const change = Math.floor(Math.random() * 9) - 4;
       newOccupancy = Math.max(10, Math.min(95, oldOccupancy + change));
     }
 
-    // Determine trend
     let trend = 'stable';
     if (newOccupancy > oldOccupancy) trend = 'rising';
     else if (newOccupancy < oldOccupancy) trend = 'falling';
 
-    // Verify crossed into critical threshold using shared function logic (Bug 1 & Bug 3 Fixes)
     const oldStatus = getStatusCategory(oldOccupancy);
     const newStatus = getStatusCategory(newOccupancy);
     const crossedToRed = (oldStatus !== 'critical' && newStatus === 'critical');
 
-    // Update in-memory state
     zone.occupancy = newOccupancy;
     zone.trend = trend;
     zone.history.push(newOccupancy);
@@ -209,28 +242,26 @@ setInterval(async () => {
       zone.history.shift();
     }
 
-    // If crossed into red, trigger alert with cooldown check (Bug 3 Fix)
     if (crossedToRed) {
       const now = Date.now();
       const lastAlerted = lastAlertedTimestamps[zone.id] || 0;
-      const cooldownPeriod = 60000; // 60s cooldown
+      const cooldownPeriod = 60000;
 
       if (now - lastAlerted > cooldownPeriod) {
-        lastAlertedTimestamps[zone.id] = now; // Set cooldown timestamp
+        lastAlertedTimestamps[zone.id] = now;
         console.log(`[ALERT TRIGGER] ${zone.name} crossed to critical (${newOccupancy}%). Firing AI alert...`);
-        
+
         generateClaudeAlert(zone.name, newOccupancy, zone.capacity).then(alertData => {
           alertsLog.unshift(alertData);
           if (alertsLog.length > 30) alertsLog.pop();
           broadcast({ type: 'ALERT_TRIGGERED', alert: alertData });
         });
       } else {
-        console.log(`[ALERT COOLDOWN] Suppressed duplicate alert for ${zone.name}. Last alerted ${Math.round((now - lastAlerted)/1000)}s ago.`);
+        console.log(`[ALERT COOLDOWN] Suppressed duplicate alert for ${zone.name}. Last alerted ${Math.round((now - lastAlerted) / 1000)}s ago.`);
       }
     }
   }
 
-  // Broadcast updates
   broadcast({ type: 'ZONE_UPDATES', zones: zones });
 
 }, 4000);
@@ -243,10 +274,9 @@ async function getOperationalBriefing(forceRefresh = false) {
   }
 
   if (!hasValidApiKey()) {
-    // Fallback generator using shared function
     const redZones = zones.filter(z => getStatusCategory(z.occupancy) === 'critical');
     const yellowZones = zones.filter(z => getStatusCategory(z.occupancy) === 'warning');
-    
+
     let summaryText = "";
     if (redZones.length > 0) {
       summaryText = `CRITICAL: ${redZones.map(z => `${z.name} (${z.occupancy}%)`).join(', ')} are severely congested. Deploy emergency stewards immediately to clear blockages and redirect incoming flows. `;
@@ -256,7 +286,7 @@ async function getOperationalBriefing(forceRefresh = false) {
       summaryText = "All stadium zones are operating normally. Flow rates are optimal. ";
     }
     summaryText += "Transit Hub flow is stable. Continue standard operations routine.";
-    
+
     cachedBriefing = { text: summaryText, timestamp: now };
     return summaryText;
   }
@@ -295,24 +325,40 @@ Constraints:
   }
 }
 
-// REST API Endpoints
+
+// ═══════════════════════════════════════════════════════════════
+// REST API ENDPOINTS
+// ═══════════════════════════════════════════════════════════════
+
+// --- Existing: AI Briefing ---
 app.get('/api/insight', async (req, res) => {
   const force = req.query.force === 'true';
   const briefing = await getOperationalBriefing(force);
   res.json({ briefing, timestamp: new Date().toLocaleTimeString() });
 });
 
+// --- Existing: Chat Query ---
 app.post('/api/query', async (req, res) => {
   const { question } = req.body;
   if (!question) {
     return res.status(400).json({ error: "Question is required." });
   }
 
+  // Input validation: max 500 characters
+  if (typeof question !== 'string' || question.length > 500) {
+    return res.status(400).json({ error: "Question must be a string under 500 characters." });
+  }
+
+  // Strip HTML tags for safety
+  const sanitizedQuestion = question.replace(/<[^>]*>/g, '').trim();
+  if (!sanitizedQuestion) {
+    return res.status(400).json({ error: "Question cannot be empty after sanitization." });
+  }
+
   if (!hasValidApiKey()) {
-    // Generate fallback response analyzing current states using shared function
     const redZones = zones.filter(z => getStatusCategory(z.occupancy) === 'critical');
     const yellowZones = zones.filter(z => getStatusCategory(z.occupancy) === 'warning');
-    
+
     let answer = `[Offline Assistant] I'm currently running in offline fallback mode. Based on current telemetry:\n`;
     if (redZones.length > 0) {
       answer += `- Critical areas: ${redZones.map(z => `${z.name} at ${z.occupancy}%`).join(', ')}. Action is required here.\n`;
@@ -333,7 +379,7 @@ You have access to the current real-time telemetry metrics:
 ${snapshot}
 
 The operations director is asking this question:
-"${question}"
+"${sanitizedQuestion}"
 
 Provide a short, direct, actionable answer (2-3 sentences max).
 - Refer strictly to the telemetry data above.
@@ -350,12 +396,301 @@ Provide a short, direct, actionable answer (2-3 sentences max).
     res.json({ answer: response.content[0].text.trim() });
   } catch (error) {
     console.error("Error answering query:", error.message);
-    res.json({ 
-      answer: "I encountered an error retrieving insights from the AI Assistant. Current status summary: " + 
-              zones.map(z => `${z.name} (${z.occupancy}%)`).join(', ')
+    res.json({
+      answer: "I encountered an error retrieving insights from the AI Assistant. Current status summary: " +
+        zones.map(z => `${z.name} (${z.occupancy}%)`).join(', ')
     });
   }
 });
+
+
+// --- NEW: Get all zones ---
+app.get('/api/zones', (req, res) => {
+  res.json({
+    zones: zones.map(z => ({
+      ...z,
+      status: getStatusCategory(z.occupancy),
+      currentCount: Math.round((z.occupancy / 100) * z.capacity)
+    }))
+  });
+});
+
+
+// --- NEW: Get single zone detail ---
+app.get('/api/zones/:id', (req, res) => {
+  const zoneId = req.params.id;
+  const zone = zones.find(z => z.id === zoneId);
+
+  if (!zone) {
+    return res.status(404).json({ error: `Zone '${zoneId}' not found.` });
+  }
+
+  const status = getStatusCategory(zone.occupancy);
+  const currentCount = Math.round((zone.occupancy / 100) * zone.capacity);
+  const remaining = zone.capacity - currentCount;
+
+  // Find the lowest-occupancy gate for redirect suggestion
+  const gates = zones.filter(z => z.id.startsWith('gate_'));
+  const clearest = gates.reduce((a, b) => a.occupancy < b.occupancy ? a : b);
+
+  // Compute estimated queue time based on occupancy
+  let queueMinutes = 0;
+  if (zone.occupancy >= 85) queueMinutes = Math.floor(Math.random() * 8) + 12;
+  else if (zone.occupancy >= 60) queueMinutes = Math.floor(Math.random() * 6) + 3;
+  else queueMinutes = Math.floor(Math.random() * 2) + 1;
+
+  // Recent alerts for this zone
+  const zoneAlerts = alertsLog.filter(a => a.zoneId === zoneId).slice(0, 3);
+
+  // AI recommendation based on current data
+  let recommendation = '';
+  if (status === 'critical') {
+    recommendation = `URGENT: ${zone.name} is at ${zone.occupancy}% capacity. Immediately deploy stewards and redirect incoming traffic to ${clearest.name} (${clearest.occupancy}%). Open secondary turnstiles.`;
+  } else if (status === 'warning') {
+    recommendation = `CAUTION: ${zone.name} is approaching capacity at ${zone.occupancy}%. Consider pre-positioning staff. ${clearest.name} is the clearest alternative at ${clearest.occupancy}%.`;
+  } else {
+    recommendation = `${zone.name} is operating normally at ${zone.occupancy}%. No action required. Continue monitoring.`;
+  }
+
+  res.json({
+    id: zone.id,
+    name: zone.name,
+    capacity: zone.capacity,
+    occupancy: zone.occupancy,
+    currentCount: currentCount,
+    remaining: remaining,
+    status: status,
+    trend: zone.trend,
+    history: zone.history,
+    queueTimeMinutes: queueMinutes,
+    redirectSuggestion: { name: clearest.name, id: clearest.id, occupancy: clearest.occupancy },
+    recentAlerts: zoneAlerts,
+    recommendation: recommendation,
+    gateState: gateStates[zoneId] || null,
+    lastUpdated: new Date().toISOString()
+  });
+});
+
+
+// --- NEW: Quick Operations ---
+app.post('/api/operations/:action', (req, res) => {
+  const action = req.params.action;
+  const validActions = ['open-gates', 'deploy-staff', 'pa-system', 'medical'];
+
+  if (!validActions.includes(action)) {
+    return res.status(400).json({
+      success: false,
+      error: `Invalid operation '${action}'. Valid operations: ${validActions.join(', ')}`
+    });
+  }
+
+  const timestamp = new Date().toISOString();
+  const timeStr = new Date().toLocaleTimeString();
+  let result = {};
+
+  switch (action) {
+    case 'open-gates': {
+      // Open all secondary gates
+      Object.keys(gateStates).forEach(gateId => {
+        gateStates[gateId].secondaryOpen = true;
+      });
+
+      result = {
+        success: true,
+        action: 'open-gates',
+        message: 'All secondary gates have been opened. Stewards have been notified.',
+        detail: 'Gates A, B, C, D secondary turnstiles activated. Expected flow increase: +35%.',
+        timestamp: timeStr,
+        affectedZones: ['gate_a', 'gate_b', 'gate_c', 'gate_d']
+      };
+
+      // Broadcast operation event to all clients
+      broadcast({
+        type: 'OPERATION_EXECUTED',
+        operation: result
+      });
+
+      // Simulate occupancy reduction at gates after 8 seconds
+      setTimeout(() => {
+        zones.forEach(z => {
+          if (z.id.startsWith('gate_') && z.occupancy > 50) {
+            z.occupancy = Math.max(40, z.occupancy - Math.floor(Math.random() * 10 + 5));
+          }
+        });
+      }, 8000);
+
+      break;
+    }
+
+    case 'deploy-staff': {
+      // Find the most critical zone
+      const criticalZones = zones
+        .filter(z => getStatusCategory(z.occupancy) === 'critical')
+        .sort((a, b) => b.occupancy - a.occupancy);
+
+      const warningZones = zones
+        .filter(z => getStatusCategory(z.occupancy) === 'warning')
+        .sort((a, b) => b.occupancy - a.occupancy);
+
+      const targetZones = criticalZones.length > 0 ? criticalZones : warningZones;
+      const deployedTo = targetZones.slice(0, 3).map(z => z.name);
+
+      const deployment = {
+        id: `DEP-${Date.now()}`,
+        zones: deployedTo,
+        staffCount: deployedTo.length * 4,
+        timestamp: timeStr
+      };
+      staffDeployments.unshift(deployment);
+      if (staffDeployments.length > 20) staffDeployments.pop();
+
+      result = {
+        success: true,
+        action: 'deploy-staff',
+        message: `${deployment.staffCount} emergency stewards deployed to ${deployedTo.length} zone(s).`,
+        detail: `Deployed to: ${deployedTo.join(', ')}. ETA: 2-4 minutes. Supervisor notified.`,
+        timestamp: timeStr,
+        affectedZones: targetZones.slice(0, 3).map(z => z.id),
+        deploymentId: deployment.id
+      };
+
+      broadcast({
+        type: 'OPERATION_EXECUTED',
+        operation: result
+      });
+
+      break;
+    }
+
+    case 'pa-system': {
+      paSystemActive = true;
+
+      // Build a contextual announcement
+      const critZones = zones.filter(z => getStatusCategory(z.occupancy) === 'critical');
+      const clearestGate = zones
+        .filter(z => z.id.startsWith('gate_'))
+        .reduce((a, b) => a.occupancy < b.occupancy ? a : b);
+
+      let announcement = '';
+      if (critZones.length > 0) {
+        announcement = `Attention all fans: ${critZones.map(z => z.name).join(' and ')} ${critZones.length > 1 ? 'are' : 'is'} experiencing high volume. For faster entry, please use ${clearestGate.name}. Thank you for your cooperation.`;
+      } else {
+        announcement = `Attention fans: All areas are flowing smoothly. Enjoy the match. For assistance, please contact the nearest steward.`;
+      }
+
+      result = {
+        success: true,
+        action: 'pa-system',
+        message: 'Public announcement broadcast initiated.',
+        detail: `Announcement: "${announcement}"`,
+        timestamp: timeStr,
+        announcement: announcement
+      };
+
+      broadcast({
+        type: 'OPERATION_EXECUTED',
+        operation: result
+      });
+
+      // Auto-deactivate PA after 30 seconds
+      setTimeout(() => { paSystemActive = false; }, 30000);
+
+      break;
+    }
+
+    case 'medical': {
+      // Find zone with highest crowd density for priority dispatch
+      const highestZone = zones.reduce((a, b) => a.occupancy > b.occupancy ? a : b);
+
+      const request = {
+        id: `MED-${Date.now()}`,
+        zone: highestZone.name,
+        zoneId: highestZone.id,
+        priority: getStatusCategory(highestZone.occupancy) === 'critical' ? 'HIGH' : 'STANDARD',
+        timestamp: timeStr,
+        status: 'DISPATCHED'
+      };
+      medicalRequests.unshift(request);
+      if (medicalRequests.length > 20) medicalRequests.pop();
+
+      result = {
+        success: true,
+        action: 'medical',
+        message: `Medical unit dispatched to ${highestZone.name}.`,
+        detail: `Priority: ${request.priority}. Request ID: ${request.id}. ETA: 3-5 minutes. Nearest medical bay notified.`,
+        timestamp: timeStr,
+        affectedZones: [highestZone.id],
+        requestId: request.id
+      };
+
+      broadcast({
+        type: 'OPERATION_EXECUTED',
+        operation: result
+      });
+
+      break;
+    }
+  }
+
+  // Log the operation
+  operationsLog.unshift({
+    ...result,
+    executedAt: timestamp
+  });
+  if (operationsLog.length > 50) operationsLog.pop();
+
+  res.json(result);
+});
+
+
+// --- NEW: Export zones as CSV ---
+app.get('/api/export/zones', (req, res) => {
+  const headers = ['Zone ID', 'Zone Name', 'Capacity', 'Occupancy %', 'Current Count', 'Remaining', 'Status', 'Trend', 'Last 10 Readings'];
+  const rows = zones.map(z => {
+    const status = getStatusCategory(z.occupancy);
+    const currentCount = Math.round((z.occupancy / 100) * z.capacity);
+    return [
+      z.id,
+      z.name,
+      z.capacity,
+      z.occupancy,
+      currentCount,
+      z.capacity - currentCount,
+      status.toUpperCase(),
+      z.trend,
+      `"${z.history.join(', ')}"`
+    ].join(',');
+  });
+
+  const csv = [headers.join(','), ...rows].join('\n');
+  const filename = `crowdpulse_zones_${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(csv);
+});
+
+
+// --- NEW: Match Info ---
+app.get('/api/match-info', (req, res) => {
+  res.json({
+    matchName: matchInfo.matchName,
+    venue: matchInfo.venue,
+    temperature: matchInfo.temperature,
+    weather: matchInfo.weather,
+    attendance: computeAttendance(),
+    kickoff: matchInfo.kickoff,
+    matchday: matchInfo.matchday,
+    totalCapacity: zones.reduce((sum, z) => sum + z.capacity, 0)
+  });
+});
+
+
+// --- NEW: Operations history ---
+app.get('/api/operations', (req, res) => {
+  res.json({ operations: operationsLog });
+});
+
 
 // Periodic Briefing Generation (Every 20 seconds)
 let lastBriefingText = "";
@@ -372,11 +707,20 @@ setInterval(async () => {
 // WebSocket handling
 wss.on('connection', ws => {
   console.log('Client connected to telemetry broadcast.');
-  
+
+  // Send initial state with match info included
   ws.send(JSON.stringify({
     type: 'INITIAL_STATE',
     zones: zones,
-    alerts: alertsLog
+    alerts: alertsLog,
+    matchInfo: {
+      matchName: matchInfo.matchName,
+      venue: matchInfo.venue,
+      temperature: matchInfo.temperature,
+      weather: matchInfo.weather,
+      attendance: computeAttendance(),
+      kickoff: matchInfo.kickoff
+    }
   }));
 
   getOperationalBriefing().then(briefing => {
